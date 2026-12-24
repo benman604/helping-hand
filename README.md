@@ -15,13 +15,12 @@ Helping Hand is a proxy for Claude Code (or any other agent) to take screenshots
 
 ### Sharing app
 
-A MacOS application which the user must grant permission for Screen Recording & Accessibility. It runs in the background and lives in the menu bar. Before asking Claude Code, click the menu bar icon to select which window to share, similar to Zoom Share your Screen. User may select multiple windows to share, achieved by going through this flow again. Only when active and sharing, Claude Code may use the Helping Hand skill/tool/whatever to start recursively taking screenshots and drawing on the whiteboard. Closing all shared windows will stop sharing. 
+A MacOS application which the user must grant permission for Screen Recording & Accessibility. It runs in the background and lives in the menu bar. Before asking Claude Code, click the menu bar icon to select which window to share, similar to Zoom Share your Screen. Going through this flow again switches to the new selection. Only when active and sharing, Claude Code may use the Helping Hand MCP to start recursively taking screenshots and drawing on the whiteboard. Closing the shared window will stop sharing. 
 
 ```
 [Menu tray icon] >>
-Share more
+Share something else
 Stop sharing Application 1
-Stop sharing Application 2
 ```
 
 ```
@@ -31,12 +30,12 @@ Window 1
 Window 2
 ```
 
-Shared windows are highlighted, like Zoom. When active, the Overlay is visible.
+The shared window is highlighted, like Zoom. When active, the Overlay is visible.
 
 ### Local MCP/Claude skill
 
 #### `look_at_screen`
-Claude Code gets a choice of which window/screen to look at, then the Helping Hand application takes a screenshot, parses it through MacOS CV/Accessibility, then feeds it.
+The Helping Hand application takes a screenshot of the shared window/screen, parses it through MacOS CV/Accessibility, then feeds it.
 
 Importantly, the screenshot includes whiteboard elements the user drew.
 
@@ -44,10 +43,10 @@ The parse maps from text/icon/button/etc. elements to precise position on screen
 > Feasibility: reading an image is expensive. Should we default to text parse first only and make Claude ask for the screenshot?
 
 #### `draw_on_screen`
-Again, select the window/screen to draw on. Then, draw.
+Draws on the shared window/screen.
 
 ```
-Canvas = [Drawing], 1 canvas per window/screen
+Canvas = [Drawing], cleared when sharing stops or switches
 Drawing = [Element], logically grouped shapes and strokes
 Element = Stroke | Box | Arrow | Text | Highlight
 ```
@@ -62,7 +61,6 @@ Activates the floating step guide. Only called after `look_at_screen` first. Mak
 
 ```
 begin_guidance(
-  window,
   title: "Set up a GitHub deploy key",
   plan: ["Open repo settings", "Go to Deploy keys", "Click Add deploy key", ...]
 )
@@ -71,6 +69,8 @@ begin_guidance(
 The plan is only an outline, used for the step count. Claude writes each step in full when the user gets to it, based on the current screen.
 
 **When to use guidance?** Only when a task requires multiple clicks on changing screens. If everything you need to click/type is visible now simply draw immediately and don't use guidance.
+
+> Stretch: nested guidance. Split up tasks to subtasks as you go.
 
 #### `wait_for_user`
 
@@ -159,3 +159,21 @@ The loop:
 
 > Stretch: detect when a step is finished without the user clicking Done
 
+## Architecture
+
+Swift, shipped as one app bundle.
+
+```
+Claude Code <-stdio-> MCP server <-Unix socket-> Helping Hand app
+```
+
+- **Sharing app**: SwiftUI (`MenuBarExtra`). Holds all permissions and what's currently shared
+- **Overlay**: AppKit, transparent `NSPanel` over the shared window. SwiftUI for the floating menu bar and step guide
+- **Screenshots**: ScreenCaptureKit
+- **Parsing**: Accessibility API (`AXUIElement`), with Vision OCR as fallback
+- **Window following**: `AXObserver` for move/resize events. Drawings hide while the window moves or resizes, then reappear in the new position once it stops
+- **Scrolling**: global `NSEvent` monitor for scroll events, since the window itself doesn't move. Claude's drawings hide while scrolling, then look up their element's position again once it stops
+> Feasibility: drawings not tied to an element (strokes, arbitrary positions) have nothing to look up after a scroll or resize. Leave them in place, or clear them?
+
+- **MCP server**: small CLI using the MCP Swift SDK. Only passes messages, never captures the screen itself
+- **Claude skill**: `SKILL.md`, teaches the look -> draw -> wait loop

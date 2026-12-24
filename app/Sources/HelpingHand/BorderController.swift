@@ -1,0 +1,123 @@
+import AppKit
+import Combine
+
+/// Draws a semitransparent green border around the shared window or display, like Zoom.
+/// The border is its own click-through window that follows the shared one.
+/// Only window bounds and order are read, which needs no permission.
+@MainActor
+final class BorderController {
+    static let shared = BorderController()
+
+    private static let thickness: CGFloat = 4
+    private static let idleInterval = 0.1
+    private static let movingInterval = 1.0 / 60
+
+    private var target: SharedItem.Source?
+    private var subscription: AnyCancellable?
+    private var timer: Timer?
+    private var lastMove = Date.distantPast
+    /// Windows in front of the target when we last placed the border.
+    private var lastAbove: [CGWindowID] = []
+
+    private lazy var panel: NSPanel = {
+        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.ignoresMouseEvents = true
+        panel.hidesOnDeactivate = false
+        panel.animationBehavior = .none
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        let view = NSView()
+        view.wantsLayer = true
+        view.layer?.borderColor = NSColor(srgbRed: 0.14, green: 0.85, blue: 0.35, alpha: 0.5).cgColor
+        view.layer?.borderWidth = Self.thickness
+        view.layer?.cornerCurve = .continuous
+        panel.contentView = view
+        return panel
+    }()
+
+    func start() {
+        subscription = AppState.shared.$current
+            .map { $0?.id }
+            .removeDuplicates()
+            .sink { [weak self] in self?.follow($0) }
+    }
+
+    private func follow(_ source: SharedItem.Source?) {
+        timer?.invalidate()
+        panel.orderOut(nil)
+        target = source
+        lastAbove = []
+        if source != nil { update() }
+    }
+
+    private func update() {
+        switch target {
+        case .window(let id): updateWindow(id)
+        case .display(let id): updateDisplay(id)
+        case .unknown, nil: return
+        }
+        // Check quickly while the window moves, slowly otherwise.
+        let interval = Date().timeIntervalSince(lastMove) < 0.5 ? Self.movingInterval : Self.idleInterval
+        let next = Timer(timeInterval: interval, repeats: false) { _ in
+            Task { @MainActor in BorderController.shared.update() }
+        }
+        timer?.invalidate()
+        timer = next
+        RunLoop.main.add(next, forMode: .common)
+    }
+
+    private func updateWindow(_ id: CGWindowID) {
+        guard let info = windowInfo(id),
+              info[kCGWindowIsOnscreen] as? Bool == true,
+              let dictionary = info[kCGWindowBounds] as? NSDictionary,
+              let bounds = CGRect(dictionaryRepresentation: dictionary),
+              let primary = NSScreen.screens.first else {
+            // Minimized, hidden, or on another Space.
+            panel.orderOut(nil)
+            lastAbove = []
+            return
+        }
+
+        // Window list coordinates start at the top left of the primary screen.
+        let frame = NSRect(x: bounds.minX, y: primary.frame.height - bounds.maxY, width: bounds.width, height: bounds.height)
+            .insetBy(dx: -Self.thickness, dy: -Self.thickness)
+        if panel.frame != frame {
+            panel.setFrame(frame, display: true)
+            lastMove = Date()
+        }
+        panel.level = NSWindow.Level(info[kCGWindowLayer] as? Int ?? 0)
+        panel.contentView?.layer?.cornerRadius = 20
+
+        // Sit directly above the shared window, so windows covering it cover the border too.
+        // If something else holds that spot (e.g. a sheet), only retry when the order changes.
+        let above = windowsAbove(id)
+        let border = CGWindowID(panel.windowNumber)
+        if !panel.isVisible || !above.contains(border) || (above.last != border && above != lastAbove) {
+            panel.order(.above, relativeTo: Int(id))
+            lastAbove = windowsAbove(id)
+        }
+    }
+
+    private func updateDisplay(_ id: CGDirectDisplayID) {
+        let key = NSDeviceDescriptionKey("NSScreenNumber")
+        guard let screen = NSScreen.screens.first(where: { $0.deviceDescription[key] as? CGDirectDisplayID == id }) else {
+            return panel.orderOut(nil)
+        }
+        if panel.frame != screen.frame { panel.setFrame(screen.frame, display: true) }
+        panel.contentView?.layer?.cornerRadius = 0
+        panel.level = .statusBar
+        if !panel.isVisible { panel.orderFrontRegardless() }
+    }
+
+    /// On-screen windows in front of `id`, front to back.
+    private func windowsAbove(_ id: CGWindowID) -> [CGWindowID] {
+        let list = CGWindowListCopyWindowInfo(.optionOnScreenAboveWindow, id) as? [[CFString: Any]] ?? []
+        return list.compactMap { $0[kCGWindowNumber] as? CGWindowID }
+    }
+}
+
+private extension NSWindow.Level {
+    init(_ layer: Int) { self.init(rawValue: layer) }
+}

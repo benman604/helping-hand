@@ -1,0 +1,5 @@
+dump/
+.vscode/
+.build/
+app/build/
+.DS_Store

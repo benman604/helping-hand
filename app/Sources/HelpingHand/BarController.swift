@@ -1,0 +1,133 @@
+import AppKit
+import Combine
+import SwiftUI
+
+/// Owns the floating menu bar's panel.
+@MainActor
+final class BarController {
+    static let shared = BarController()
+
+    private var bar: FloatingPanel?
+    private var subscription: AnyCancellable?
+
+    /// The floating menu bar is visible exactly while something is shared.
+    func start() {
+        subscription = AppState.shared.$current
+            .map { $0 != nil }
+            .removeDuplicates()
+            // @Published fires before the value is set; wait so the bar sees the new value.
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] sharing in
+                if sharing { self?.showBar() } else { self?.bar?.orderOut(nil) }
+            }
+    }
+
+    private func showBar() {
+        if bar == nil {
+            let panel = FloatingPanel(content: FloatingBar())
+            if let screen = NSScreen.main?.visibleFrame {
+                panel.setFrameOrigin(NSPoint(x: screen.midX - panel.frame.width / 2, y: screen.maxY - panel.frame.height - 12))
+            }
+            bar = panel
+        }
+        bar?.orderFrontRegardless()
+        bar?.updateHover()
+    }
+}
+
+/// A panel that can be dragged from anywhere, including its buttons, and that
+/// turns slightly transparent while the pointer is elsewhere.
+final class FloatingPanel: NSPanel {
+    private static let idleAlpha: CGFloat = 0.65
+    private static let dragThreshold: CGFloat = 4
+
+    /// Replaceable so tests can drive a drag.
+    var pointer: () -> NSPoint = { NSEvent.mouseLocation }
+
+    private var dragStart: (pointer: NSPoint, origin: NSPoint)?
+    private var isDragging = false
+    private var targetAlpha: CGFloat = 1
+
+    init(content: some View) {
+        let view = FirstClickHostingView(rootView: content)
+        super.init(contentRect: NSRect(origin: .zero, size: view.fittingSize),
+                   styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        contentView = view
+        // Above the border around a shared display.
+        level = .popUpMenu
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = true
+        hidesOnDeactivate = false
+        allowsToolTipsWhenApplicationIsInactive = true
+        // SwiftUI's own hover tracking is unreliable while another app is active.
+        view.addTrackingArea(NSTrackingArea(
+            rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect], owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) { updateHover() }
+    override func mouseMoved(with event: NSEvent) { updateHover() }
+    override func mouseExited(with event: NSEvent) { updateHover() }
+
+    func updateHover() {
+        guard !isDragging else { return }
+        let point = pointer()
+        let inside = frame.contains(point)
+        // SwiftUI coordinates start at the top left.
+        BarHover.shared.update(inside ? CGPoint(x: point.x - frame.minX, y: frame.maxY - point.y) : nil)
+
+        let alpha = inside ? 1 : Self.idleAlpha
+        guard alpha != targetAlpha else { return }
+        targetAlpha = alpha
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.15
+            animator().alphaValue = alpha
+        }
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        switch event.type {
+        case .leftMouseDown:
+            dragStart = (pointer(), frame.origin)
+            super.sendEvent(event)
+        case .leftMouseDragged:
+            guard let start = dragStart else { return super.sendEvent(event) }
+            let now = pointer()
+            let dx = now.x - start.pointer.x, dy = now.y - start.pointer.y
+            if !isDragging, hypot(dx, dy) >= Self.dragThreshold {
+                isDragging = true
+                BarHover.shared.update(nil)
+                // Release any pressed button without triggering it.
+                sendMouseUpOutside(like: event)
+            }
+            if isDragging { setFrameOrigin(NSPoint(x: start.origin.x + dx, y: start.origin.y + dy)) }
+        case .leftMouseUp:
+            dragStart = nil
+            if isDragging {
+                isDragging = false
+                updateHover()
+            } else {
+                super.sendEvent(event)
+            }
+        default:
+            super.sendEvent(event)
+        }
+    }
+
+    private func sendMouseUpOutside(like event: NSEvent) {
+        let outside = NSPoint(x: -10_000, y: -10_000)
+        for type in [NSEvent.EventType.leftMouseDragged, .leftMouseUp] {
+            if let fake = NSEvent.mouseEvent(
+                with: type, location: outside, modifierFlags: [], timestamp: event.timestamp,
+                windowNumber: windowNumber, context: nil, eventNumber: event.eventNumber, clickCount: 1, pressure: 0) {
+                super.sendEvent(fake)
+            }
+        }
+    }
+}
+
+/// Lets bar buttons respond to the first click while another app is active.
+private final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
