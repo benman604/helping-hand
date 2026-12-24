@@ -1,0 +1,161 @@
+# Helping Hand
+
+Let Claude Code see and draw on your application windows, guiding you through complex multistep tasks by showing, not doing.
+
+**Why not use Computer Use?** To limit an agent's access to your computer and leave judgement completely to the user. 
+
+Helping Hand is a proxy for Claude Code (or any other agent) to take screenshots and draw on a canvas overlay. It provides:
+
+- **Access control**: you select which application/window to share, or a whole screen if you're comfortable with it. No need to give terminal Screen Recording access.
+- **Structure parsing**: Claude gets fed a parsed version of the screenshot in order to accurately point to or box certain elements, instead of "guessing" where things are (when drawing)
+- **Shared whiteboard**: an overlay both you and Claude can draw on. It follows the window you're sharing (so moving a window wouldn't shift drawings) and 
+- **Step by Step Guidance**: For tasks that require multiple steps, Helping Hand lets you page through steps while revising instructions given what the user does or changes
+
+## Interface
+
+### Sharing app
+
+A MacOS application which the user must grant permission for Screen Recording & Accessibility. It runs in the background and lives in the menu bar. Before asking Claude Code, click the menu bar icon to select which window to share, similar to Zoom Share your Screen. User may select multiple windows to share, achieved by going through this flow again. Only when active and sharing, Claude Code may use the Helping Hand skill/tool/whatever to start recursively taking screenshots and drawing on the whiteboard. Closing all shared windows will stop sharing. 
+
+```
+[Menu tray icon] >>
+Share more
+Stop sharing Application 1
+Stop sharing Application 2
+```
+
+```
+Share your screen
+[Windows] | Entire Screen
+Window 1
+Window 2
+```
+
+Shared windows are highlighted, like Zoom. When active, the Overlay is visible.
+
+### Local MCP/Claude skill
+
+#### `look_at_screen`
+Claude Code gets a choice of which window/screen to look at, then the Helping Hand application takes a screenshot, parses it through MacOS CV/Accessibility, then feeds it.
+
+Importantly, the screenshot includes whiteboard elements the user drew.
+
+The parse maps from text/icon/button/etc. elements to precise position on screen such that Claude Code can acurately point at things. On the other hand, some tasks have hard-to-parse interfaces, so we need ability to look at both with the parse as a supplemental aid as well
+> Feasibility: reading an image is expensive. Should we default to text parse first only and make Claude ask for the screenshot?
+
+#### `draw_on_screen`
+Again, select the window/screen to draw on. Then, draw.
+
+```
+Canvas = [Drawing], 1 canvas per window/screen
+Drawing = [Element], logically grouped shapes and strokes
+Element = Stroke | Box | Arrow | Text | Highlight
+```
+
+A `Stroke` may be a line or (stretch: feasibility) any arbitrary curve.
+A `Box | Arrow | Highlight` may be of of an element from the Accessibility tree, or of arbitrary position/size.
+`Drawing`s have associated ids used only by the agent to delete all enclosed elements as a group.
+
+#### `begin_guidance`
+
+Activates the floating step guide. Only called after `look_at_screen` first. Makes a rough plan from what it sees.
+
+```
+begin_guidance(
+  window,
+  title: "Set up a GitHub deploy key",
+  plan: ["Open repo settings", "Go to Deploy keys", "Click Add deploy key", ...]
+)
+```
+
+The plan is only an outline, used for the step count. Claude writes each step in full when the user gets to it, based on the current screen.
+
+**When to use guidance?** Only when a task requires multiple clicks on changing screens. If everything you need to click/type is visible now simply draw immediately and don't use guidance.
+
+#### `wait_for_user`
+
+Shows one step, then blocks until the user clicks a button in the step guide.
+
+```
+wait_for_user(
+  step: { instruction: "Click Add deploy key", drawing: Drawing },
+  remaining: ["Paste your key", "Click Add key"]
+)
+-> {
+  action: done | stuck | back | exit | timeout,
+  screen: same parse as look_at_screen
+}
+```
+
+Every call sends the next step and a fresh `remaining`, so the plan can change each time. The app replaces the previous step's `Drawing` with the new one.
+
+Claude compares `screen` to what the step should have done, then decides what to send next:
+
+```
+done, step worked      -> next step
+done, step didn't work -> corrected step, e.g. "You're in account settings, go back to the repo"
+done, user is ahead    -> skip the steps already finished
+stuck                  -> same goal, explained more or done another way
+back                   -> previous step, adjusted to the current screen
+exit                   -> stop, guidance is over
+timeout                -> same step again, user is still working
+```
+
+Example:
+
+```
+look_at_screen  -> repo page
+begin_guidance  -> plan of 5 steps
+wait_for_user("Click Settings")               -> done, but in account settings
+wait_for_user("Go back, use the repo's tab")  -> done, in repo settings
+wait_for_user("Click Deploy keys")            -> done
+...
+end_guidance
+```
+
+> Feasibility: agents limit how long a tool call can run, hence `timeout`. How long can we block in Claude Code?
+
+#### `end_guidance`
+
+Closes the step guide and clears its `Drawing` once the task is finished. Sharing stays on.
+
+### Overlay
+
+#### Floating menu bar 
+Always active when sharing. Similar to the Zoom floating controls while sharing screen.
+
+```
+[Pencil]
+[Eraser] erases entire strokes by the user, or Drawings by Claude
+[Clear]
+[Opacity] default 1, sets opacity of all whiteboard elements
+[Stop] quits sharing
+```
+
+#### Floating step guide
+Active when Claude calls `begin_guidance`. Think GPS, not slideshow: shows one step at a time and reroutes when the user goes off course.
+
+```
+Set up a GitHub deploy key        3 / ~6
+Click "Add deploy key"
+[Back] [I'm stuck] [Done]
+```
+
+```
+[Back] returns to the previous step
+[I'm stuck] asks Claude to explain more or try another way
+[Done] asks Claude to check the step and move on
+[x] ends guidance, keeps sharing
+```
+
+Each step is an instruction plus a `Drawing` pointing at where to act. The total is approximate since Claude may revise the remaining steps.
+
+The loop:
+1. Claude calls `wait_for_user` with a step, which shows it and blocks until the user clicks a button
+2. The app returns the button clicked and a fresh parse of the screen
+3. If the step worked, Claude sends the next one. If not, it sends a corrected step
+
+> Feasibility: each click waits on Claude to look and respond. Is it fast enough to beat reading a list of instructions?
+
+> Stretch: detect when a step is finished without the user clicking Done
+
