@@ -8,7 +8,8 @@ swift build -c release
 APP=build/HelpingHand.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
-cp "$(swift build -c release --show-bin-path)/HelpingHand" "$APP/Contents/MacOS/"
+BIN="$(swift build -c release --show-bin-path)"
+cp "$BIN/HelpingHand" "$BIN/helping-hand-mcp" "$APP/Contents/MacOS/"
 
 PLIST="$APP/Contents/Info.plist"
 plutil -create xml1 "$PLIST"
@@ -24,5 +25,6 @@ add LSUIElement -bool true
 add HHDumpDirectory -string "$(cd .. && pwd)/dump"
 
 xattr -cr "$APP"
+codesign --force --sign "${SIGN_ID:--}" "$APP/Contents/MacOS/helping-hand-mcp"
 codesign --force --sign "${SIGN_ID:--}" "$APP"
 echo "Built $PWD/$APP"

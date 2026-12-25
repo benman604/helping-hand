@@ -1,4 +1,5 @@
 import AppKit
+import HelpingHandBridge
 import ImageIO
 import ScreenCaptureKit
 import UniformTypeIdentifiers
@@ -10,7 +11,7 @@ enum Screenshot {
         var errorDescription: String? {
             switch self {
             case .noDumpDirectory: "Run the app built by build.sh"
-            case .writeFailed: "Could not write PNG"
+            case .writeFailed: "Could not encode the image"
             }
         }
     }
@@ -37,11 +38,31 @@ enum Screenshot {
         return url
     }
 
-    private static func capture(_ item: SharedItem) async throws -> CGImage {
+    /// Longest side of images sent to Claude, in pixels. Larger ones cost more
+    /// tokens and may be rejected.
+    private static let maxReplySide: CGFloat = 2000
+    /// PNG keeps text crisp, but photos and videos get too big for one message.
+    private static let maxPNGSize = 3_000_000
+
+    static func reply(for item: SharedItem) async throws -> ScreenshotReply {
+        let image = try await capture(item, maxSide: maxReplySide)
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        var data = bitmap.representation(using: .png, properties: [:])
+        var mimeType = "image/png"
+        if data.map({ $0.count > maxPNGSize }) ?? true {
+            data = bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.8])
+            mimeType = "image/jpeg"
+        }
+        guard let data else { throw Failure.writeFailed }
+        return ScreenshotReply(title: item.title, image: data, mimeType: mimeType, width: image.width, height: image.height)
+    }
+
+    private static func capture(_ item: SharedItem, maxSide: CGFloat = .infinity) async throws -> CGImage {
         let config = SCStreamConfiguration()
-        let scale = CGFloat(item.filter.pointPixelScale)
-        config.width = Int(item.filter.contentRect.width * scale)
-        config.height = Int(item.filter.contentRect.height * scale)
+        let size = item.filter.contentRect.size
+        let scale = min(CGFloat(item.filter.pointPixelScale), maxSide / max(size.width, size.height, 1))
+        config.width = Int(size.width * scale)
+        config.height = Int(size.height * scale)
         config.showsCursor = false
         config.ignoreShadowsSingleWindow = true
         return try await FrameGrabber.grab(item.filter, configuration: config)

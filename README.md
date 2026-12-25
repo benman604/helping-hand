@@ -8,14 +8,14 @@ Helping Hand is a proxy for Claude Code (or any other agent) to take screenshots
 
 - **Access control**: you select which application/window to share, or a whole screen if you're comfortable with it. No need to give terminal Screen Recording access.
 - **Structure parsing**: Claude gets fed a parsed version of the screenshot in order to accurately point to or box certain elements, instead of "guessing" where things are (when drawing)
-- **Shared whiteboard**: an overlay both you and Claude can draw on. It follows the window you're sharing (so moving a window wouldn't shift drawings) and 
+- **Shared whiteboard**: an overlay both you and Claude can draw on. It follows the window you're sharing (so moving a window wouldn't shift drawings)
 - **Step by Step Guidance**: For tasks that require multiple steps, Helping Hand lets you page through steps while revising instructions given what the user does or changes
 
 ## Interface
 
 ### Sharing app
 
-A MacOS application which the user must grant permission for Screen Recording & Accessibility. It runs in the background and lives in the menu bar. Before asking Claude Code, click the menu bar icon to select which window to share, similar to Zoom Share your Screen. Going through this flow again switches to the new selection. Only when active and sharing, Claude Code may use the Helping Hand MCP to start recursively taking screenshots and drawing on the whiteboard. Closing the shared window will stop sharing. 
+A MacOS application. No Screen Recording or Accessibility permission needed, since the MacOS share picker only grants access to what the user picks. It runs in the background and lives in the menu bar. Before asking Claude Code, click the menu bar icon to select which window to share, similar to Zoom Share your Screen. Going through this flow again switches to the new selection. Only when active and sharing, Claude Code may use the Helping Hand MCP to start recursively taking screenshots and drawing on the whiteboard. Closing the shared window will stop sharing. 
 
 ```
 [Menu tray icon] >>
@@ -35,7 +35,7 @@ The shared window is highlighted, like Zoom. When active, the Overlay is visible
 ### Local MCP/Claude skill
 
 #### `look_at_screen`
-The Helping Hand application takes a screenshot of the shared window/screen, parses it through MacOS CV/Accessibility, then feeds it.
+The Helping Hand application takes a screenshot of the shared window/screen, parses it through MacOS CV, then feeds it.
 
 Importantly, the screenshot includes whiteboard elements the user drew.
 
@@ -52,7 +52,7 @@ Element = Stroke | Box | Arrow | Text | Highlight
 ```
 
 A `Stroke` may be a line or (stretch: feasibility) any arbitrary curve.
-A `Box | Arrow | Highlight` may be of of an element from the Accessibility tree, or of arbitrary position/size.
+A `Box | Arrow | Highlight` may be of of an element from the parse, or of arbitrary position/size.
 `Drawing`s have associated ids used only by the agent to delete all enclosed elements as a group.
 
 #### `begin_guidance`
@@ -167,11 +167,11 @@ Swift, shipped as one app bundle.
 Claude Code <-stdio-> MCP server <-Unix socket-> Helping Hand app
 ```
 
-- **Sharing app**: SwiftUI (`MenuBarExtra`). Holds all permissions and what's currently shared
+- **Sharing app**: SwiftUI (`MenuBarExtra`). Holds what's currently shared, picked through `SCContentSharingPicker`
 - **Overlay**: AppKit, transparent `NSPanel` over the shared window. SwiftUI for the floating menu bar and step guide
 - **Screenshots**: ScreenCaptureKit
-- **Parsing**: Accessibility API (`AXUIElement`), with Vision OCR as fallback
-- **Window following**: `AXObserver` for move/resize events. Drawings hide while the window moves or resizes, then reappear in the new position once it stops
+- **Parsing**: Vision OCR. Icon-only buttons have no text to read, so Claude finds those in the screenshot
+- **Window following**: polls the window's position with `CGWindowList`. Drawings hide while the window moves or resizes, then reappear in the new position once it stops
 - **Scrolling**: global `NSEvent` monitor for scroll events, since the window itself doesn't move. Claude's drawings hide while scrolling, then look up their element's position again once it stops
 > Feasibility: drawings not tied to an element (strokes, arbitrary positions) have nothing to look up after a scroll or resize. Leave them in place, or clear them?
 

@@ -10,7 +10,7 @@ final class FrameGrabber: NSObject, SCStreamOutput, SCStreamDelegate {
 
         var errorDescription: String? {
             switch self {
-            case .timedOut: "No frame received"
+            case .timedOut: "No frame received. The window may be minimized or hidden"
             case .badFrame: "Could not read frame"
             }
         }
