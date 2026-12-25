@@ -1,6 +1,6 @@
 #!/bin/bash
-# Builds app/build/HelpingHand.app. Signs ad hoc unless SIGN_ID is set to a
-# code signing identity.
+# Builds app/build/HelpingHand.app. Signs with the "Helping Hand Dev" certificate
+# if you have one, so macOS permissions survive rebuilds. SIGN_ID overrides it.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -24,7 +24,17 @@ add LSMinimumSystemVersion -string "15.2"
 add LSUIElement -bool true
 add HHDumpDirectory -string "$(cd .. && pwd)/dump"
 
+CERT="Helping Hand Dev"
+if [ -z "${SIGN_ID:-}" ]; then
+  if security find-identity -p codesigning | grep -q "\"$CERT\""; then
+    SIGN_ID="$CERT"
+  else
+    SIGN_ID="-"
+    echo "No \"$CERT\" certificate, so macOS permissions will reset on every build"
+  fi
+fi
+
 xattr -cr "$APP"
-codesign --force --sign "${SIGN_ID:--}" "$APP/Contents/MacOS/helping-hand-mcp"
-codesign --force --sign "${SIGN_ID:--}" "$APP"
+codesign --force --sign "$SIGN_ID" "$APP/Contents/MacOS/helping-hand-mcp"
+codesign --force --sign "$SIGN_ID" "$APP"
 echo "Built $PWD/$APP"
