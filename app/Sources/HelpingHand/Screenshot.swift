@@ -47,16 +47,6 @@ struct Screenshot: @unchecked Sendable {
 
     var bounds: CGRect { CGRect(origin: .zero, size: size) }
 
-    /// Finds the text and icons, placed in points.
-    func findElements() async throws -> ElementList {
-        // Takes a while, so keep it off Swift's cooperative threads.
-        try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                continuation.resume(with: Result { try ElementList(readFrom: image, scale: scale).scaled(by: 1 / scale) })
-            }
-        }
-    }
-
     /// Cuts out an area and resizes it, optionally with something drawn on top. `draw` works in
     /// points from the window's top left, and gets how many pixels a point is.
     func picture(of area: CGRect, pixelsPerPoint: CGFloat, draw: (CGFloat) -> Void = { _ in }) throws -> CGImage {

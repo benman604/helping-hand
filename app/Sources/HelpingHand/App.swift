@@ -24,6 +24,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         BarController.shared.start()
         BorderController.shared.start()
         BridgeServer.start()
-        TextReader.warmUp()
     }
 }

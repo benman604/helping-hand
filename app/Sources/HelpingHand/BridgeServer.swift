@@ -45,12 +45,11 @@ enum BridgeServer {
             look = Look(screenshot, closeUpOf: area)
         }
 
-        let (image, hint) = try await look.pictureForClaude()
+        let image = try look.picture()
         try checkStillShared(item)
         let id = Looks.add(look)
         let kind = request.area == nil ? "" : "close-up of "
-        let text = ["Image \(id): \(kind)\"\(item.title)\" (\(image.width) × \(image.height) px).", hint]
-        return try PictureReply(image, text: text.compactMap { $0 }.joined(separator: " "))
+        return try PictureReply(image, text: "Image \(id): \(kind)\"\(item.title)\" (\(image.width) × \(image.height) px).")
     }
 
     // MARK: Drawing
@@ -63,7 +62,7 @@ enum BridgeServer {
         let now = try await Screenshot.take(of: item)
         let earlier = try earlierLook(request.image, now: now)
 
-        let targets = try await Aim.resolve(request.shapes, from: earlier, now: now)
+        let targets = try Aim.resolve(request.shapes, from: earlier, now: now)
         try checkStillShared(item)
         let new = zip(request.shapes, targets).map { Drawing(kind: $0.kind, target: $1.frame, note: $0.note) }
         let state = AppState.shared
