@@ -18,12 +18,15 @@ public struct ScreenshotReply: Codable, Sendable {
     public let mimeType: String
     public let width: Int
     public let height: Int
+    /// The text and icons found in the image, one per line.
+    public let elements: String
 
-    public init(title: String, image: Data, mimeType: String, width: Int, height: Int) {
+    public init(title: String, image: Data, mimeType: String, width: Int, height: Int, elements: String) {
         self.title = title
         self.image = image
         self.mimeType = mimeType
         self.width = width
         self.height = height
+        self.elements = elements
     }
 }

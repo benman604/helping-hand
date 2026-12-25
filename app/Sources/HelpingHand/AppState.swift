@@ -15,6 +15,13 @@ struct SharedItem: Identifiable {
     let title: String
     let filter: SCContentFilter
 
+    /// In points. The filter only knows the size a window had when it was picked.
+    var currentSize: CGSize {
+        if case .window(let id) = id, let bounds = windowInfo(id)?[kCGWindowBounds],
+           let frame = CGRect(dictionaryRepresentation: bounds as! CFDictionary), !frame.isEmpty { return frame.size }
+        return filter.contentRect.size
+    }
+
     var stillExists: Bool {
         switch id {
         case .window(let id):
@@ -93,7 +100,7 @@ final class AppState: ObservableObject {
     func saveDebugScreenshot() async {
         guard let item = current else { return }
         do {
-            _ = try await Screenshot.save(item)
+            try await Screenshot.save(item)
         } catch {
             NSLog("Screenshot failed: \(error)")
             NSApp.activate(ignoringOtherApps: true)

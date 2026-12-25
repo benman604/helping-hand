@@ -21,7 +21,7 @@ public enum BridgeSocket {
 
     /// Blocks until the app answers.
     public static func send(_ request: BridgeRequest) throws -> BridgeResponse {
-        let fd = try makeSocket(timeout: 20)
+        let fd = try makeSocket(timeout: 60) // The first read of a new build is slow.
         defer { close(fd) }
         guard try withAddress({ connect(fd, $0, $1) }) == 0 else {
             if errno == ENOENT || errno == ECONNREFUSED { throw BridgeError.appNotRunning }

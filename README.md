@@ -170,7 +170,7 @@ Claude Code <-stdio-> MCP server <-Unix socket-> Helping Hand app
 - **Sharing app**: SwiftUI (`MenuBarExtra`). Holds what's currently shared, picked through `SCContentSharingPicker`
 - **Overlay**: AppKit, transparent `NSPanel` over the shared window. SwiftUI for the floating menu bar and step guide
 - **Screenshots**: ScreenCaptureKit
-- **Parsing**: Vision OCR. Icon-only buttons have no text to read, so Claude finds those in the screenshot
+- **Parsing**: Vision OCR for text, edge detection for where icons are. Claude sees what an icon is in the screenshot
 - **Window following**: polls the window's position with `CGWindowList`. Drawings hide while the window moves or resizes, then reappear in the new position once it stops
 - **Scrolling**: global `NSEvent` monitor for scroll events, since the window itself doesn't move. Claude's drawings hide while scrolling, then look up their element's position again once it stops
 > Feasibility: drawings not tied to an element (strokes, arbitrary positions) have nothing to look up after a scroll or resize. Leave them in place, or clear them?
