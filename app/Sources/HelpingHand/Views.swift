@@ -20,10 +20,10 @@ struct FloatingBar: View {
     var body: some View {
         // The gaps between buttons are deliberate: they are calm places to grab and drag.
         HStack(spacing: 14) {
-            // Placeholders until the whiteboard exists.
+            // Draw, Eraser and Opacity are placeholders until the user can draw too.
             BarButton(title: "Draw", icon: "highlighter") {}
             BarButton(title: "Eraser", icon: "eraser") {}
-            BarButton(title: "Clear", icon: "trash") {}
+            BarButton(title: "Clear", icon: "trash") { state.drawings = [] }
             BarButton(title: "Opacity", icon: "circle.lefthalf.filled") {}
             Divider().frame(height: 24)
             BarButton(title: "Debug", icon: state.screenshotSaved ? "checkmark" : "ladybug") {

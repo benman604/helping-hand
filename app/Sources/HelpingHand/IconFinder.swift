@@ -29,13 +29,30 @@ enum IconFinder {
                 for x in Int(area.minX)..<Int(area.maxX) { mask[y * width + x] = false }
             }
         }
-        mask = closeGaps(in: mask, width: width, height: height, gap: max(Int((gap * scale).rounded()), 1))
+        // Joining keeps the parts of an icon together, but it also chains buttons that are packed
+        // tightly into one big shape. So look again without it, and add what is new.
+        let joined = closeGaps(in: mask, width: width, height: height, gap: max(Int((gap * scale).rounded()), 1))
+        let whole = icons(in: joined, pixels, scale: scale, margin: 2)
+        let packed = icons(in: mask, pixels, scale: scale, margin: 1)
+        return withoutNested(whole + packed)
+    }
 
-        return shapes(in: mask, width: width, height: height).filter { frame in
+    private static func icons(in mask: [Bool], _ pixels: Pixels, scale: CGFloat, margin: CGFloat) -> [CGRect] {
+        shapes(in: mask, width: pixels.width, height: pixels.height).filter { frame in
             let long = max(frame.width, frame.height), short = min(frame.width, frame.height)
             return longSide.contains(long / scale) && short >= thinnest * scale && long <= mostStretched * short
-                && isOnFlatColor(frame, pixels, margin: Int((2 * scale).rounded()))
+                && isOnFlatColor(frame, pixels, margin: Int((margin * scale).rounded()))
         }
+    }
+
+    /// Keeps a button, but not the symbol inside it.
+    private static func withoutNested(_ frames: [CGRect]) -> [CGRect] {
+        var kept: [CGRect] = []
+        for frame in frames.sorted(by: { $0.width * $0.height > $1.width * $1.height })
+        where !kept.contains(where: { $0.contains(CGPoint(x: frame.midX, y: frame.midY)) }) {
+            kept.append(frame)
+        }
+        return kept
     }
 
     /// Where the color changes clearly within 2 × 2 pixels.

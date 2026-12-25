@@ -1,8 +1,8 @@
 import AppKit
 import Combine
 
-/// Draws a semitransparent green border around the shared window or display, like Zoom.
-/// The border is its own click-through window that follows the shared one.
+/// Draws a semitransparent green border around the shared window or display, like Zoom,
+/// with Claude's drawings inside it. This is its own click-through window that follows the shared one.
 /// Only window bounds and order are read, which needs no permission.
 @MainActor
 final class BorderController {
@@ -11,9 +11,13 @@ final class BorderController {
     private static let thickness: CGFloat = 4
     private static let idleInterval = 0.1
     private static let movingInterval = 1.0 / 60
+    /// Drawings hide while the window moves, until it has been still for this long.
+    private static let settleTime = 0.2
 
     private var target: SharedItem.Source?
-    private var subscription: AnyCancellable?
+    private var subscriptions: Set<AnyCancellable> = []
+    private var areDrawingsHidden = false
+    private let canvas = CanvasView()
     private var timer: Timer?
     private var lastMove = Date.distantPast
     /// Windows in front of the target when we last placed the border.
@@ -33,15 +37,28 @@ final class BorderController {
         view.layer?.borderColor = NSColor(srgbRed: 0.14, green: 0.85, blue: 0.35, alpha: 0.5).cgColor
         view.layer?.borderWidth = Self.thickness
         view.layer?.cornerCurve = .continuous
+        view.addSubview(canvas)
         panel.contentView = view
         return panel
     }()
 
     func start() {
-        subscription = AppState.shared.$current
+        AppState.shared.$current
             .map { $0?.id }
             .removeDuplicates()
             .sink { [weak self] in self?.follow($0) }
+            .store(in: &subscriptions)
+        AppState.shared.$drawings
+            .sink { [weak self] in self?.canvas.drawings = $0 }
+            .store(in: &subscriptions)
+    }
+
+    /// Takes the drawings off the screen for a moment, to capture what is under them.
+    func hideDrawings(_ hide: Bool) async {
+        areDrawingsHidden = hide
+        guard !canvas.drawings.isEmpty else { return }
+        canvas.isHidden = hide
+        if hide { try? await Task.sleep(for: .milliseconds(80)) }
     }
 
     private func follow(_ source: SharedItem.Source?) {
@@ -58,6 +75,7 @@ final class BorderController {
         case .display(let id): updateDisplay(id)
         case .unknown, nil: return
         }
+        canvas.isHidden = areDrawingsHidden || Date().timeIntervalSince(lastMove) < Self.settleTime
         // Check quickly while the window moves, slowly otherwise.
         let interval = Date().timeIntervalSince(lastMove) < 0.5 ? Self.movingInterval : Self.idleInterval
         let next = Timer(timeInterval: interval, repeats: false) { _ in
@@ -84,7 +102,11 @@ final class BorderController {
         let frame = NSRect(x: bounds.minX, y: primary.frame.height - bounds.maxY, width: bounds.width, height: bounds.height)
             .insetBy(dx: -Self.thickness, dy: -Self.thickness)
         if panel.frame != frame {
+            // What the drawings pointed at has probably moved.
+            if panel.frame.size != frame.size { AppState.shared.drawings = [] }
+            canvas.isHidden = true
             panel.setFrame(frame, display: true)
+            canvas.frame = NSRect(origin: .zero, size: frame.size).insetBy(dx: Self.thickness, dy: Self.thickness)
             lastMove = Date()
         }
         panel.level = NSWindow.Level(info[kCGWindowLayer] as? Int ?? 0)
@@ -106,6 +128,7 @@ final class BorderController {
             return panel.orderOut(nil)
         }
         if panel.frame != screen.frame { panel.setFrame(screen.frame, display: true) }
+        canvas.frame = NSRect(origin: .zero, size: screen.frame.size)
         panel.contentView?.layer?.cornerRadius = 0
         panel.level = .statusBar
         if !panel.isVisible { panel.orderFrontRegardless() }

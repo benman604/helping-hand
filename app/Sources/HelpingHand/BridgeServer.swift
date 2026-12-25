@@ -3,11 +3,25 @@ import HelpingHandBridge
 
 /// Answers requests from the MCP server.
 enum BridgeServer {
+    private struct Refusal: Error {
+        /// A message Claude can act on.
+        let message: String
+    }
+
     static func start() {
         do {
             try BridgeSocket.listen { request in
-                switch request {
-                case .lookAtScreen: await lookAtScreen()
+                do {
+                    switch request {
+                    case .lookAtScreen(let request): return .picture(try await look(request))
+                    case .drawOnScreen(let request): return .picture(try await draw(request))
+                    }
+                } catch let refusal as Refusal {
+                    return .failure(refusal.message)
+                } catch let failure as Aim.Failure {
+                    return .failure(failure.message)
+                } catch {
+                    return .failure("Could not capture the screen: \(error.localizedDescription)")
                 }
             }
         } catch {
@@ -15,23 +29,85 @@ enum BridgeServer {
         }
     }
 
+    // MARK: Looking
+
     @MainActor
-    private static func lookAtScreen() async -> BridgeResponse {
+    private static func look(_ request: LookRequest) async throws -> PictureReply {
+        let item = try sharedItem()
+        let screenshot = try await Screenshot.take(of: item)
+        var look = Look(whole: screenshot)
+        if let corners = request.area {
+            guard let id = request.image else { throw Refusal(message: "Give `image` too: the number of the image that `area` is measured in.") }
+            let earlier = try earlierLook(id, now: screenshot)
+            guard let area = earlier.frame(corners) else {
+                throw Refusal(message: "`area` has to be [left, top, right, bottom] in pixels, inside image \(id).")
+            }
+            look = Look(screenshot, closeUpOf: area)
+        }
+
+        let (image, hint) = try await look.pictureForClaude()
+        try checkStillShared(item)
+        let id = Looks.add(look)
+        let kind = request.area == nil ? "" : "close-up of "
+        let text = ["Image \(id): \(kind)\"\(item.title)\" (\(image.width) × \(image.height) px).", hint]
+        return try PictureReply(image, text: text.compactMap { $0 }.joined(separator: " "))
+    }
+
+    // MARK: Drawing
+
+    @MainActor
+    private static func draw(_ request: DrawRequest) async throws -> PictureReply {
+        let item = try sharedItem()
+        if case .unknown = item.id { throw Refusal(message: "Drawing doesn't work on what is being shared. Ask the user to share a window or screen.") }
+        guard !request.shapes.isEmpty else { throw Refusal(message: "Give at least one shape to draw.") }
+        let now = try await Screenshot.take(of: item)
+        let earlier = try earlierLook(request.image, now: now)
+
+        let targets = try await Aim.resolve(request.shapes, from: earlier, now: now)
+        try checkStillShared(item)
+        let new = zip(request.shapes, targets).map { Drawing(kind: $0.kind, target: $1.frame, note: $0.note) }
+        let state = AppState.shared
+        state.drawings = (request.keep == true ? state.drawings : []) + new
+
+        // Show Claude what it marked, so it can fix a miss.
+        let area = targets.dropFirst().reduce(targets[0].frame) { $0.union($1.frame) }.insetBy(dx: -70, dy: -70)
+        let closeUp = Look(now, closeUpOf: area, longestSide: 800)
+        let drawings = state.drawings
+        let image = try closeUp.picture { _ in for drawing in drawings { drawing.draw(in: now.bounds) } }
+        var lines = targets.enumerated().map { "Shape \($0 + 1): \($1.explanation)." }
+        lines.append("Check the result in this close-up. If a shape is off, draw again. Don't take positions from this image.")
+        return try PictureReply(image, text: lines.joined(separator: "\n"))
+    }
+
+    // MARK: Checks
+
+    @MainActor
+    private static func sharedItem() throws -> SharedItem {
         guard let item = AppState.shared.current else {
-            return .failure("""
+            throw Refusal(message: """
                 Nothing is being shared. Ask the user to click the hand icon in the menu bar, choose Share, \
                 and pick a window or screen. Only they can do this.
                 """)
         }
-        do {
-            let reply = try await Screenshot.reply(for: item)
-            // The user may have stopped or switched while the frame was being grabbed.
-            guard AppState.shared.current?.id == item.id else {
-                return .failure("The user stopped or changed what they are sharing. Call look_at_screen again.")
-            }
-            return .screenshot(reply)
-        } catch {
-            return .failure("Could not capture \"\(item.title)\": \(error.localizedDescription)")
+        return item
+    }
+
+    /// The user may have stopped or switched while we were busy.
+    @MainActor
+    private static func checkStillShared(_ item: SharedItem) throws {
+        guard AppState.shared.current?.id == item.id else {
+            throw Refusal(message: "The user stopped or changed what they are sharing. Call look_at_screen again.")
         }
+    }
+
+    @MainActor
+    private static func earlierLook(_ id: Int, now: Screenshot) throws -> Look {
+        guard let look = Looks[id], look.screenshot.source == now.source else {
+            throw Refusal(message: "Image \(id) is not available anymore. Call look_at_screen again and use the new image's number.")
+        }
+        guard look.screenshot.size == now.size else {
+            throw Refusal(message: "The window was resized since image \(id). Call look_at_screen again.")
+        }
+        return look
     }
 }

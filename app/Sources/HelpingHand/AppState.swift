@@ -67,8 +67,16 @@ final class AppState: ObservableObject {
 
     /// What is being shared right now, if anything.
     @Published private(set) var current: SharedItem? {
-        didSet { if current == nil && oldValue != nil { SharePicker.shared.deactivate() } }
+        didSet {
+            if current == nil && oldValue != nil { SharePicker.shared.deactivate() }
+            if current?.id != oldValue?.id {
+                drawings = []
+                Looks.removeAll()
+            }
+        }
     }
+    /// What Claude drew on the shared window.
+    @Published var drawings: [Drawing] = []
     @Published private(set) var screenshotSaved = false
 
     private var timer: Timer?
@@ -100,7 +108,7 @@ final class AppState: ObservableObject {
     func saveDebugScreenshot() async {
         guard let item = current else { return }
         do {
-            try await Screenshot.save(item)
+            try await DebugDump.save(item)
         } catch {
             NSLog("Screenshot failed: \(error)")
             NSApp.activate(ignoringOtherApps: true)
