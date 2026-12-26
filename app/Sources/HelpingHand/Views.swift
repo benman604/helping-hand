@@ -20,10 +20,10 @@ struct FloatingBar: View {
     var body: some View {
         // The gaps between buttons are deliberate: they are calm places to grab and drag.
         HStack(spacing: 14) {
-            // Draw, Eraser and Opacity are placeholders until the user can draw too.
-            BarButton(title: "Draw", icon: "highlighter") {}
-            BarButton(title: "Eraser", icon: "eraser") {}
-            BarButton(title: "Clear", icon: "trash") { state.drawings = [] }
+            BarButton(title: "Draw", icon: "highlighter", isSelected: state.tool == .draw) { state.toggle(.draw) }
+            BarButton(title: "Eraser", icon: "eraser", isSelected: state.tool == .erase) { state.toggle(.erase) }
+            BarButton(title: "Clear", icon: "trash") { state.clearCanvas() }
+            // A placeholder for now.
             BarButton(title: "Opacity", icon: "circle.lefthalf.filled") {}
             Divider().frame(height: 24)
             BarButton(title: "Debug", icon: state.screenshotSaved ? "checkmark" : "ladybug") {
@@ -43,6 +43,7 @@ private struct BarButton: View {
     let title: String
     let icon: String
     var tint: Color = .primary
+    var isSelected = false
     let action: () -> Void
 
     @ObservedObject private var hover = BarHover.shared
@@ -54,13 +55,14 @@ private struct BarButton: View {
                 .font(.system(size: 15))
                 .scaleEffect(hovered ? 1.2 : 1)
                 .animation(.easeOut(duration: 0.12), value: hovered)
-                .foregroundStyle(tint)
+                .foregroundStyle(isSelected ? .blue : tint)
                 .frame(width: 30, height: 31)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help(title)
         .accessibilityLabel(title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { hover.frames[title] = $0 }
     }
 }

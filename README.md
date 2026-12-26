@@ -46,7 +46,7 @@ The parse maps from text/icon/button/etc. elements to precise position on screen
 Draws on the shared window/screen.
 
 ```
-Canvas = [Drawing], cleared when sharing stops or switches
+Canvas = [Drawing] by Claude + [Stroke] by the user, cleared when sharing stops or switches
 Drawing = [Element], logically grouped shapes and strokes
 Element = Stroke | Box | Arrow | Text | Highlight
 ```

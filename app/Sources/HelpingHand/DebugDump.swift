@@ -10,6 +10,7 @@ enum DebugDump {
         var errorDescription: String? { "Run the app built by build.sh" }
     }
 
+    @MainActor
     static func save(_ item: SharedItem) async throws {
         // build.sh writes the repo's dump folder into Info.plist.
         guard let dump = Bundle.main.object(forInfoDictionaryKey: "HHDumpDirectory") as? String else {
@@ -24,7 +25,9 @@ enum DebugDump {
         formatter.dateFormat = "yyyy-MM-dd_HH-mm-ss-SSS"
         let name = formatter.string(from: Date())
 
-        try write(Look(whole: screenshot).picture(), to: folder.appendingPathComponent(name + "-claude.png"))
+        let strokes = AppState.shared.strokes
+        let picture = try Look(whole: screenshot).picture { _ in for stroke in strokes { stroke.draw() } }
+        try write(picture, to: folder.appendingPathComponent(name + "-claude.png"))
     }
 
     private static func write(_ image: CGImage, to url: URL) throws {

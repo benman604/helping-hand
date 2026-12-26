@@ -2,6 +2,9 @@ import AppKit
 import Combine
 import ScreenCaptureKit
 
+/// What the pointer does on the shared window. Without a tool, clicks go through to it.
+enum Tool { case draw, erase }
+
 /// A window or display the user picked in the system share picker.
 struct SharedItem: Identifiable {
     enum Source: Hashable {
@@ -70,13 +73,17 @@ final class AppState: ObservableObject {
         didSet {
             if current == nil && oldValue != nil { SharePicker.shared.deactivate() }
             if current?.id != oldValue?.id {
-                drawings = []
+                clearCanvas()
+                tool = nil
                 Looks.removeAll()
             }
         }
     }
     /// What Claude drew on the shared window.
     @Published var drawings: [Drawing] = []
+    /// What the user drew on it.
+    @Published var strokes: [Stroke] = []
+    @Published private(set) var tool: Tool?
     @Published private(set) var screenshotSaved = false
 
     private var timer: Timer?
@@ -101,6 +108,16 @@ final class AppState: ObservableObject {
 
     func pickerClosedWithoutSharing() {
         if current == nil { SharePicker.shared.deactivate() }
+    }
+
+    // MARK: Drawing
+
+    /// Picks a tool up, or puts it away if it was in use.
+    func toggle(_ tool: Tool) { self.tool = self.tool == tool ? nil : tool }
+
+    func clearCanvas() {
+        drawings = []
+        strokes = []
     }
 
     // MARK: Debug

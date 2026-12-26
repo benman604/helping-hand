@@ -2,7 +2,8 @@ import AppKit
 import Combine
 
 /// Draws a semitransparent green border around the shared window or display, like Zoom,
-/// with Claude's drawings inside it. This is its own click-through window that follows the shared one.
+/// with what Claude and the user drew inside it. This is its own window that follows the shared one,
+/// and clicks go through it unless the user picked a tool.
 /// Only window bounds and order are read, which needs no permission.
 @MainActor
 final class BorderController {
@@ -24,7 +25,7 @@ final class BorderController {
     private var lastAbove: [CGWindowID] = []
 
     private lazy var panel: NSPanel = {
-        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        let panel = OverlayPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
@@ -51,12 +52,21 @@ final class BorderController {
         AppState.shared.$drawings
             .sink { [weak self] in self?.canvas.drawings = $0 }
             .store(in: &subscriptions)
+        AppState.shared.$strokes
+            .sink { [weak self] in self?.canvas.strokes = $0 }
+            .store(in: &subscriptions)
+        AppState.shared.$tool
+            .sink { [weak self] in
+                self?.canvas.tool = $0
+                self?.panel.ignoresMouseEvents = $0 == nil
+            }
+            .store(in: &subscriptions)
     }
 
     /// Takes the drawings off the screen for a moment, to capture what is under them.
     func hideDrawings(_ hide: Bool) async {
         areDrawingsHidden = hide
-        guard !canvas.drawings.isEmpty else { return }
+        guard !canvas.isEmpty else { return }
         canvas.isHidden = hide
         if hide { try? await Task.sleep(for: .milliseconds(80)) }
     }
@@ -103,7 +113,7 @@ final class BorderController {
             .insetBy(dx: -Self.thickness, dy: -Self.thickness)
         if panel.frame != frame {
             // What the drawings pointed at has probably moved.
-            if panel.frame.size != frame.size { AppState.shared.drawings = [] }
+            if panel.frame.size != frame.size { AppState.shared.clearCanvas() }
             canvas.isHidden = true
             panel.setFrame(frame, display: true)
             canvas.frame = NSRect(origin: .zero, size: frame.size).insetBy(dx: Self.thickness, dy: Self.thickness)
@@ -139,6 +149,12 @@ final class BorderController {
         let list = CGWindowListCopyWindowInfo(.optionOnScreenAboveWindow, id) as? [[CFString: Any]] ?? []
         return list.compactMap { $0[kCGWindowNumber] as? CGWindowID }
     }
+}
+
+/// The border sticks out a little, also under the menu bar when the shared window is maximized.
+/// macOS would push it down, so it would never be where the shared window is.
+private final class OverlayPanel: NSPanel {
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
 private extension NSWindow.Level {

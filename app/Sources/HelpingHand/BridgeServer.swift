@@ -45,11 +45,13 @@ enum BridgeServer {
             look = Look(screenshot, closeUpOf: area)
         }
 
-        let image = try look.picture()
+        let strokes = AppState.shared.strokes
+        let image = try look.picture { _ in for stroke in strokes { stroke.draw() } }
         try checkStillShared(item)
         let id = Looks.add(look)
         let kind = request.area == nil ? "" : "close-up of "
-        return try PictureReply(image, text: "Image \(id): \(kind)\"\(item.title)\" (\(image.width) × \(image.height) px).")
+        let hint = strokes.isEmpty ? "" : " The user drew the blue lines on top of it."
+        return try PictureReply(image, text: "Image \(id): \(kind)\"\(item.title)\" (\(image.width) × \(image.height) px).\(hint)")
     }
 
     // MARK: Drawing
@@ -64,15 +66,18 @@ enum BridgeServer {
 
         let targets = try Aim.resolve(request.shapes, from: earlier, now: now)
         try checkStillShared(item)
-        let new = zip(request.shapes, targets).map { Drawing(kind: $0.kind, target: $1.frame, note: $0.note) }
+        let new = zip(request.shapes, targets).map { Element(kind: $0.kind, target: $1.frame, note: $0.note) }
         let state = AppState.shared
-        state.drawings = (request.keep == true ? state.drawings : []) + new
+        state.drawings = (request.keep == true ? state.drawings : []) + [Drawing(elements: new)]
 
         // Show Claude what it marked, so it can fix a miss.
         let area = targets.dropFirst().reduce(targets[0].frame) { $0.union($1.frame) }.insetBy(dx: -70, dy: -70)
         let closeUp = Look(now, closeUpOf: area, longestSide: 800)
-        let drawings = state.drawings
-        let image = try closeUp.picture { _ in for drawing in drawings { drawing.draw(in: now.bounds) } }
+        let drawings = state.drawings, strokes = state.strokes
+        let image = try closeUp.picture { _ in
+            for drawing in drawings { drawing.draw(in: now.bounds) }
+            for stroke in strokes { stroke.draw() }
+        }
         var lines = targets.enumerated().map { "Shape \($0 + 1): \($1.explanation)." }
         lines.append("Check the result in this close-up. If a shape is off, draw again. Don't take positions from this image.")
         return try PictureReply(image, text: lines.joined(separator: "\n"))
