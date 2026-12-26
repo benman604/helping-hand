@@ -125,7 +125,7 @@ Closes the step guide and clears its `Drawing` once the task is finished. Sharin
 Always active when sharing. Similar to the Zoom floating controls while sharing screen.
 
 ```
-[Pencil]
+[Pencil] shows a few colors to pick from
 [Eraser] erases entire strokes by the user, or Drawings by Claude
 [Clear]
 [Opacity] default 1, sets opacity of all whiteboard elements

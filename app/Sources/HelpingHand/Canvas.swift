@@ -8,7 +8,6 @@ final class CanvasView: NSView {
         didSet {
             unfinished = nil
             erasedTo = nil
-            needsDisplay = true
         }
     }
 
@@ -21,11 +20,6 @@ final class CanvasView: NSView {
     override var isFlipped: Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
-        if tool != nil {
-            // Clicks go through fully transparent parts of a window, so make it barely visible.
-            NSColor(white: 0, alpha: 0.01).setFill()
-            bounds.fill()
-        }
         for drawing in drawings { drawing.draw(in: bounds) }
         for stroke in strokes { stroke.draw() }
         unfinished?.draw()
@@ -43,7 +37,7 @@ final class CanvasView: NSView {
         NSApp.preventWindowOrdering()
         let point = convert(event.locationInWindow, from: nil)
         switch tool {
-        case .draw: unfinished = Stroke(from: point)
+        case .draw: unfinished = Stroke(from: point, color: AppState.shared.penColor)
         case .erase: erase(to: point)
         case nil: break
         }

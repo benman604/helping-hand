@@ -49,7 +49,7 @@ final class FloatingPanel: NSPanel {
     private var targetAlpha: CGFloat = 1
 
     init(content: some View) {
-        let view = FirstClickHostingView(rootView: content)
+        let view = FirstClickHostingView(rootView: AnyView(content))
         super.init(contentRect: NSRect(origin: .zero, size: view.fittingSize),
                    styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         contentView = view
@@ -64,6 +64,17 @@ final class FloatingPanel: NSPanel {
         // SwiftUI's own hover tracking is unreliable while another app is active.
         view.addTrackingArea(NSTrackingArea(
             rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect], owner: self))
+        view.sizingOptions = []
+        view.rootView = AnyView(content.onGeometryChange(for: CGSize.self) { $0.size } action: { [weak self] in self?.fit($0) })
+    }
+
+    /// Grows or shrinks at the bottom, so the buttons stay where they are.
+    private func fit(_ size: CGSize) {
+        guard size != frame.size else { return }
+        var new = NSRect(x: frame.midX - size.width / 2, y: frame.maxY - size.height, width: size.width, height: size.height)
+        if let visible = screen?.visibleFrame { new.origin.y = max(new.minY, visible.minY) }
+        setFrame(new, display: true)
+        invalidateShadow()
     }
 
     override func mouseEntered(with event: NSEvent) { updateHover() }
@@ -89,7 +100,9 @@ final class FloatingPanel: NSPanel {
     override func sendEvent(_ event: NSEvent) {
         switch event.type {
         case .leftMouseDown:
-            dragStart = (pointer(), frame.origin)
+            // Dragging the slider shouldn't drag the bar.
+            let point = CGPoint(x: event.locationInWindow.x, y: frame.height - event.locationInWindow.y)
+            dragStart = BarHover.shared.slider.contains(point) ? nil : (pointer(), frame.origin)
             super.sendEvent(event)
         case .leftMouseDragged:
             guard let start = dragStart else { return super.sendEvent(event) }

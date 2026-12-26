@@ -84,6 +84,10 @@ final class AppState: ObservableObject {
     /// What the user drew on it.
     @Published var strokes: [Stroke] = []
     @Published private(set) var tool: Tool?
+    @Published var penColor = PenColor.blue
+    /// Of everything drawn, as the user sees it. Claude always sees strokes in full.
+    @Published var opacity = 1.0
+    @Published var isOpacityOpen = false
     @Published private(set) var screenshotSaved = false
 
     private var timer: Timer?
@@ -113,7 +117,10 @@ final class AppState: ObservableObject {
     // MARK: Drawing
 
     /// Picks a tool up, or puts it away if it was in use.
-    func toggle(_ tool: Tool) { self.tool = self.tool == tool ? nil : tool }
+    func toggle(_ tool: Tool) {
+        self.tool = self.tool == tool ? nil : tool
+        isOpacityOpen = false // It takes the place of the colors.
+    }
 
     func clearCanvas() {
         drawings = []

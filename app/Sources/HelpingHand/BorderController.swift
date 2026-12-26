@@ -59,7 +59,12 @@ final class BorderController {
             .sink { [weak self] in
                 self?.canvas.tool = $0
                 self?.panel.ignoresMouseEvents = $0 == nil
+                // Clicks go through fully transparent parts of a window, so make it barely visible.
+                self?.panel.contentView?.layer?.backgroundColor = $0 == nil ? nil : CGColor(gray: 0, alpha: 0.01)
             }
+            .store(in: &subscriptions)
+        AppState.shared.$opacity
+            .sink { [weak self] in self?.canvas.alphaValue = $0 }
             .store(in: &subscriptions)
     }
 

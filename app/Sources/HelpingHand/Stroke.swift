@@ -1,14 +1,33 @@
 import AppKit
 
+/// What the user can draw in. Pink is Claude's, so nothing close to it.
+enum PenColor: String, CaseIterable {
+    case blue, green, yellow, orange, white, black
+
+    var color: NSColor {
+        switch self {
+        case .blue: NSColor(srgbRed: 0.1, green: 0.5, blue: 1, alpha: 1)
+        case .green: NSColor(srgbRed: 0.15, green: 0.78, blue: 0.35, alpha: 1)
+        case .yellow: NSColor(srgbRed: 1, green: 0.84, blue: 0.1, alpha: 1)
+        case .orange: NSColor(srgbRed: 1, green: 0.55, blue: 0.1, alpha: 1)
+        case .white: NSColor(white: 1, alpha: 1)
+        case .black: NSColor(white: 0.05, alpha: 1)
+        }
+    }
+}
+
 /// One line the user drew, from pressing the mouse to letting go.
 /// In points from the shared window's top left.
 struct Stroke {
-    private static let color = NSColor(srgbRed: 0.1, green: 0.5, blue: 1, alpha: 1)
     private static let thickness: CGFloat = 4
 
+    let color: PenColor
     private(set) var points: [CGPoint]
 
-    init(from start: CGPoint) { points = [start] }
+    init(from start: CGPoint, color: PenColor) {
+        self.color = color
+        points = [start]
+    }
 
     mutating func add(_ point: CGPoint) {
         if point != points.last { points.append(point) }
@@ -16,7 +35,7 @@ struct Stroke {
 
     /// Draws into the current context, which has to measure in points from the top left.
     func draw() {
-        Self.color.setStroke()
+        color.color.setStroke()
         path.stroke()
     }
 

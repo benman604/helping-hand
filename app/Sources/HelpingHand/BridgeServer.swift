@@ -50,7 +50,8 @@ enum BridgeServer {
         try checkStillShared(item)
         let id = Looks.add(look)
         let kind = request.area == nil ? "" : "close-up of "
-        let hint = strokes.isEmpty ? "" : " The user drew the blue lines on top of it."
+        let colors = PenColor.allCases.filter { color in strokes.contains { $0.color == color } }.map(\.rawValue)
+        let hint = strokes.isEmpty ? "" : " The user drew on top of it by hand, in \(colors.joined(separator: " and "))."
         return try PictureReply(image, text: "Image \(id): \(kind)\"\(item.title)\" (\(image.width) × \(image.height) px).\(hint)")
     }
 
