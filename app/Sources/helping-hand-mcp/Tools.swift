@@ -24,7 +24,8 @@ enum Tools {
     static let draw = Tool(
         name: "draw_on_screen",
         description: """
-            Draws boxes and arrows on top of the shared window, to show the user where something is. \
+            Draws boxes, arrows, lines and curves on top of the shared window, to show the user where something is, \
+            or what a path or outline should look like. \
             Look at the screen first. It returns a close-up of the result to check. \
             New drawings replace earlier ones unless `keep` is true.
             """,
@@ -45,11 +46,26 @@ enum Tools {
     private static let shape: Value = [
         "type": "object",
         "properties": [
-            "kind": ["type": "string", "enum": ["box", "arrow"], "description": "A box goes around the target, an arrow points at it."],
-            "at": corners("The target"),
+            "kind": ["type": "string", "enum": ["box", "arrow", "line", "curve"], "description": """
+                A box goes around the target, an arrow points at it. \
+                A line goes straight from point to point, a curve goes smoothly through all of them.
+                """],
+            "at": corners("For a box or arrow: the target"),
+            "points": [
+                "type": "array", "minItems": 2,
+                "items": ["type": "array", "items": ["type": "number"], "minItems": 2, "maxItems": 2],
+                "description": "For a line or curve: the points it goes through in order, each as [x, y] in pixels of the image. End on the first point to close it.",
+            ],
             "note": ["type": "string", "description": "A few words shown next to it, such as \"Click here\"."],
+            "color": ["type": "string", "enum": ["pink", "purple"], "description": """
+                Pink by default. Use purple only to tell a second thing apart from the first, such as two melodies.
+                """],
+            "dashed": ["type": "boolean", "description": """
+                Dashed means it isn't there yet, such as a note to add or where to move something. \
+                Leave it out when marking what is already on screen.
+                """],
         ],
-        "required": ["kind", "at"],
+        "required": ["kind"],
         "additionalProperties": false,
     ]
 

@@ -48,10 +48,11 @@ Draws on the shared window/screen.
 ```
 Canvas = [Drawing] by Claude + [Stroke] by the user, cleared when sharing stops or switches
 Drawing = [Element], logically grouped shapes and strokes
-Element = Stroke | Box | Arrow | Text | Highlight
+Element = Line | Curve | Box | Arrow | Text | Highlight
 ```
 
-A `Stroke` may be a line or (stretch: feasibility) any arbitrary curve.
+A `Line` goes straight from point to point, a `Curve` goes smoothly through them.
+Elements are pink. Purple tells a second thing apart from the first, and dashed means it isn't there yet.
 A `Box | Arrow | Highlight` may be of of an element from the parse, or of arbitrary position/size.
 `Drawing`s have associated ids used only by the agent to delete all enclosed elements as a group.
 

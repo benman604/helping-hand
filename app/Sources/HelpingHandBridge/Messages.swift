@@ -24,13 +24,20 @@ public struct LookRequest: Codable, Sendable {
 /// The arguments of `draw_on_screen`.
 public struct DrawRequest: Codable, Sendable {
     public struct Shape: Codable, Sendable {
-        public enum Kind: String, Codable, Sendable { case box, arrow }
+        public enum Kind: String, Codable, Sendable { case box, arrow, line, curve }
+        public enum Color: String, Codable, Sendable { case pink, purple }
 
         public let kind: Kind
-        /// `[left, top, right, bottom]` in pixels of the image.
-        public let at: [Double]
+        /// For a box or arrow: `[left, top, right, bottom]` in pixels of the image.
+        public let at: [Double]?
+        /// For a line or curve: each `[x, y]` it goes through, in pixels of the image.
+        public let points: [[Double]]?
         /// Shown next to the shape.
         public let note: String?
+        /// Pink if not given.
+        public let color: Color?
+        /// For something that isn't there yet.
+        public let dashed: Bool?
     }
 
     /// Which earlier image the shapes are measured in.

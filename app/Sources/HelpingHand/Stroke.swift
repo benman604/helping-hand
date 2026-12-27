@@ -1,6 +1,6 @@
 import AppKit
 
-/// What the user can draw in. Pink is Claude's, so nothing close to it.
+/// What the user can draw in. Pink and purple are Claude's, so nothing close to them.
 enum PenColor: String, CaseIterable {
     case blue, green, yellow, orange, white, black
 

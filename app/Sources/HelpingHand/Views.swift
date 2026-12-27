@@ -132,9 +132,15 @@ private struct BarButton: View {
 private struct GlassBackground: ViewModifier {
     private let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
 
+    @Environment(\.colorScheme) private var colorScheme
+
     func body(content: Content) -> some View {
         if #available(macOS 26, *) {
-            content.glassEffect(.regular, in: shape)
+            // Dark glass turns light gray over a white window, which hides the white icons. This is about
+            // the gray it has over a dark window, so it only shows over bright ones.
+            content
+                .background(Color(white: 0.2).opacity(colorScheme == .dark ? 0.8 : 0), in: shape)
+                .glassEffect(.regular, in: shape)
         } else {
             content.background(.regularMaterial, in: shape)
         }

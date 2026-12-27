@@ -47,6 +47,7 @@ final class FloatingPanel: NSPanel {
     private var dragStart: (pointer: NSPoint, origin: NSPoint)?
     private var isDragging = false
     private var targetAlpha: CGFloat = 1
+    private var systemAppearance: AnyCancellable?
 
     init(content: some View) {
         let view = FirstClickHostingView(rootView: AnyView(content))
@@ -59,6 +60,9 @@ final class FloatingPanel: NSPanel {
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true
+        // A dark window's shadow comes with a hard outline, so only what is inside gets to be dark.
+        appearance = NSAppearance(named: .aqua)
+        systemAppearance = NSApp.publisher(for: \.effectiveAppearance).sink { [weak view] in view?.appearance = $0 }
         hidesOnDeactivate = false
         allowsToolTipsWhenApplicationIsInactive = true
         // SwiftUI's own hover tracking is unreliable while another app is active.

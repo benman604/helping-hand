@@ -67,12 +67,12 @@ enum BridgeServer {
 
         let targets = try Aim.resolve(request.shapes, from: earlier, now: now)
         try checkStillShared(item)
-        let new = zip(request.shapes, targets).map { Element(kind: $0.kind, target: $1.frame, note: $0.note) }
+        let new = zip(request.shapes, targets).map { Element(mark: $1.mark, note: $0.note, color: $0.color ?? .pink, isDashed: $0.dashed ?? false) }
         let state = AppState.shared
         state.drawings = (request.keep == true ? state.drawings : []) + [Drawing(elements: new)]
 
         // Show Claude what it marked, so it can fix a miss.
-        let area = targets.dropFirst().reduce(targets[0].frame) { $0.union($1.frame) }.insetBy(dx: -70, dy: -70)
+        let area = targets.dropFirst().reduce(targets[0].mark.frame) { $0.union($1.mark.frame) }.insetBy(dx: -70, dy: -70)
         let closeUp = Look(now, closeUpOf: area, longestSide: 800)
         let drawings = state.drawings, strokes = state.strokes
         let image = try closeUp.picture { _ in

@@ -42,6 +42,14 @@ struct Look {
         return frame.isEmpty ? nil : frame
     }
 
+    /// Converts `[x, y]` in the image to a point in the window.
+    func point(_ position: [Double]) -> CGPoint? {
+        guard position.count == 2, position.allSatisfy(\.isFinite) else { return nil }
+        let point = CGPoint(x: area.minX + position[0] / pixelsPerPoint, y: area.minY + position[1] / pixelsPerPoint)
+        // Up to the very edge, and a little rounding.
+        return area.insetBy(dx: -1, dy: -1).contains(point) ? point : nil
+    }
+
     func picture(draw: (CGFloat) -> Void = { _ in }) throws -> CGImage {
         try screenshot.picture(of: area, pixelsPerPoint: pixelsPerPoint, draw: draw)
     }
