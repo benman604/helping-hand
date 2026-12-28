@@ -42,7 +42,7 @@ struct Stroke {
     func isTouched(by eraser: Eraser) -> Bool { eraser.touches(path) }
 
     /// Curves through the middle between points, to smooth out the corners.
-    private var path: NSBezierPath {
+    var path: NSBezierPath {
         let path = NSBezierPath()
         path.lineWidth = Self.thickness
         path.lineCapStyle = .round

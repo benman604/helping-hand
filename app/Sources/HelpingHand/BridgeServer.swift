@@ -66,9 +66,11 @@ enum BridgeServer {
         let (now, targets) = try await place(request.shapes, from: request.image, keep: request.keep == true)
 
         // Show Claude what it marked, so it can fix a miss.
-        let area = targets.dropFirst().reduce(targets[0].mark.frame) { $0.union($1.mark.frame) }.insetBy(dx: -70, dy: -70)
-        let closeUp = Look(now, closeUpOf: area, longestSide: 800)
         let drawings = AppState.shared.drawings, strokes = AppState.shared.strokes
+        let marked = targets.dropFirst().reduce(targets[0].mark.frame) { $0.union($1.mark.frame) }.insetBy(dx: -70, dy: -70)
+        // The notes may be further away.
+        let area = drawings.suffix(targets.count).compactMap(\.label).reduce(marked) { $0.union($1.bubble.insetBy(dx: -10, dy: -10)) }
+        let closeUp = Look(now, closeUpOf: area, longestSide: 800)
         let image = try closeUp.picture { _ in
             for drawing in drawings { drawing.draw(in: now.bounds) }
             for stroke in strokes { stroke.draw() }
@@ -93,7 +95,7 @@ enum BridgeServer {
         try checkStillShared(item)
         let new = zip(shapes, targets).map { Element(mark: $1.mark, note: $0.note, color: $0.color ?? .pink, isDashed: $0.dashed ?? false) }
         let state = AppState.shared
-        state.drawings = (keep ? state.drawings : []) + new
+        state.show((keep ? state.drawings : []) + new, on: now)
         return (now, targets)
     }
 

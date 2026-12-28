@@ -125,6 +125,11 @@ final class AppState: ObservableObject {
         isOpacityOpen = false // It takes the place of the colors.
     }
 
+    /// Shows what Claude drew, with the notes where they hide the least of the window.
+    func show(_ elements: [Element], on screenshot: Screenshot) {
+        drawings = Labels.place(elements, around: strokes, covered: BorderController.shared.coveredAreas, on: screenshot)
+    }
+
     func clearCanvas() {
         drawings = []
         strokes = []
@@ -135,7 +140,6 @@ final class AppState: ObservableObject {
     /// Draws samples in place of what Claude drew, and saves a screenshot with them. They stay, to try things on.
     func saveDebugScreenshot() async {
         guard let item = current else { return }
-        drawings = SampleDrawings.make(in: item.currentSize)
         do {
             try await DebugDump.save(item)
         } catch {

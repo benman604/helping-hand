@@ -54,6 +54,7 @@ A `Line` goes straight from point to point, a `Curve` goes smoothly through them
 Elements are pink. Purple tells a second thing apart from the first, and dashed means it isn't there yet.
 A `Box | Arrow | Highlight` may be of of an element from the parse, or of arbitrary position/size.
 Elements aren't grouped: the user erases them one at a time, each with its label. They fade while the pointer is near or inside them, to show what is underneath.
+The app decides where labels go: never on another element, preferably where the screenshot has little detail (few sharp edges), and close by. Labels further away get a thin line to their element.
 
 #### `begin_guidance`
 

@@ -2,7 +2,7 @@ import AppKit
 import ImageIO
 import UniformTypeIdentifiers
 
-/// Saves what Claude would get to dump/screenshots, to check it. Claude's own drawings are in it too.
+/// Draws samples, and saves what Claude would get to dump/screenshots with them in it, to check both.
 enum DebugDump {
     enum Failure: LocalizedError {
         case noDumpDirectory
@@ -12,11 +12,15 @@ enum DebugDump {
 
     @MainActor
     static func save(_ item: SharedItem) async throws {
+        let screenshot = try await Screenshot.take(of: item)
+        // The user may have stopped or switched in the meantime.
+        guard AppState.shared.current?.id == item.id else { return }
+        AppState.shared.show(SampleDrawings.make(in: screenshot.size), on: screenshot)
+
         // build.sh writes the repo's dump folder into Info.plist.
         guard let dump = Bundle.main.object(forInfoDictionaryKey: "HHDumpDirectory") as? String else {
             throw Failure.noDumpDirectory
         }
-        let screenshot = try await Screenshot.take(of: item)
 
         let folder = URL(fileURLWithPath: dump).appendingPathComponent("screenshots")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

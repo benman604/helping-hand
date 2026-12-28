@@ -70,6 +70,15 @@ final class BorderController {
             .store(in: &subscriptions)
     }
 
+    /// Where the bar and the step guide are on top of the shared window, in points from its top left.
+    var coveredAreas: [CGRect] {
+        guard panel.isVisible else { return [] }
+        return NSApp.windows
+            .filter { $0 is FloatingPanel && $0.isVisible }
+            .map { canvas.convert(panel.convertFromScreen($0.frame), from: nil) }
+            .filter(canvas.bounds.intersects)
+    }
+
     /// Takes the drawings off the screen for a moment, to capture what is under them.
     func hideDrawings(_ hide: Bool) async {
         areDrawingsHidden = hide
