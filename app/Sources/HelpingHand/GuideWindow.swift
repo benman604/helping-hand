@@ -17,7 +17,12 @@ final class GuideController {
             // @Published fires before the value is set; wait so the guide sees the new value.
             .receive(on: DispatchQueue.main)
             .sink { [weak self] isOpen in
-                if isOpen { self?.show() } else { self?.panel?.orderOut(nil) }
+                if isOpen {
+                    self?.show()
+                } else {
+                    self?.panel?.orderOut(nil)
+                    BarHover.guide.update(nil)
+                }
             }
     }
 
@@ -63,6 +68,7 @@ final class GuideController {
 
 struct GuideView: View {
     @ObservedObject private var guide = Guide.shared
+    @ObservedObject private var state = AppState.shared
 
     var body: some View {
         // Empty only while the panel is closed.
@@ -76,7 +82,10 @@ struct GuideView: View {
                 } else if session.isCorrection && session.viewed == nil && !session.isFinished {
                     Text("Not quite yet").font(.system(size: 11, weight: .semibold)).foregroundStyle(.orange)
                 }
-                Text(formatted(session.instruction))
+                // The canvas shows the shapes of the current step only, and the user may erase some.
+                InstructionText(
+                    instruction: Instruction(session.instruction),
+                    shapes: session.viewed == nil ? Set(state.drawings.compactMap(\.step)) : [])
                     .font(.system(size: 14))
                     .opacity(session.isWaiting || session.isFinished ? 1 : 0.6)
                     .fixedSize(horizontal: false, vertical: true)
@@ -112,7 +121,7 @@ struct GuideView: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(question).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2)
             if let reply {
-                Text(formatted(reply)).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
+                InstructionText.plain(reply).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.leading, 8)
@@ -152,12 +161,6 @@ struct GuideView: View {
         case .answering: return "Reading your message…"
         default: return "Checking your last step…"
         }
-    }
-
-    /// Claude may use bold and code.
-    private func formatted(_ text: String) -> AttributedString {
-        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
     }
 }
 

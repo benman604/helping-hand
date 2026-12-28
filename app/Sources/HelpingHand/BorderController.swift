@@ -54,6 +54,13 @@ final class BorderController {
             .combineLatest(Guide.shared.$session.map { $0?.viewed != nil }.removeDuplicates())
             .sink { [weak self] drawings, isReadingBack in self?.canvas.drawings = isReadingBack ? [] : drawings }
             .store(in: &subscriptions)
+        BarHover.guide.$step
+            .sink { [weak self] in self?.canvas.highlightedStep = $0 }
+            .store(in: &subscriptions)
+        canvas.onPointAt = { step in
+            // Assigning publishes, even if it stays the same.
+            if BarHover.guide.shapeStep != step { BarHover.guide.shapeStep = step }
+        }
         AppState.shared.$strokes
             .sink { [weak self] in self?.canvas.strokes = $0 }
             .store(in: &subscriptions)
@@ -137,6 +144,7 @@ final class BorderController {
         }
         panel.level = NSWindow.Level(info[kCGWindowLayer] as? Int ?? 0)
         panel.contentView?.layer?.cornerRadius = 20
+        canvas.cornerRadius = 20 - Self.thickness
 
         // Sit directly above the shared window, so windows covering it cover the border too.
         // If something else holds that spot (e.g. a sheet), only retry when the order changes.
@@ -156,6 +164,7 @@ final class BorderController {
         if panel.frame != screen.frame { panel.setFrame(screen.frame, display: true) }
         canvas.frame = NSRect(origin: .zero, size: screen.frame.size)
         panel.contentView?.layer?.cornerRadius = 0
+        canvas.cornerRadius = 0
         panel.level = .statusBar
         if !panel.isVisible { panel.orderFrontRegardless() }
     }

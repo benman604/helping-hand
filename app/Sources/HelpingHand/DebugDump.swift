@@ -2,7 +2,8 @@ import AppKit
 import ImageIO
 import UniformTypeIdentifiers
 
-/// Draws samples, and saves what Claude would get to dump/screenshots with them in it, to check both.
+/// Shows sample drawings and a sample step, and saves what Claude would get to dump/screenshots
+/// with the drawings in it, to check all of them.
 enum DebugDump {
     enum Failure: LocalizedError {
         case noDumpDirectory
@@ -12,6 +13,8 @@ enum DebugDump {
 
     @MainActor
     static func save(_ item: SharedItem) async throws {
+        // Open it first, so the labels stay out from under it.
+        Guide.shared.showSample(SampleDrawings.instruction)
         let screenshot = try await Screenshot.take(of: item)
         // The user may have stopped or switched in the meantime.
         guard AppState.shared.current?.id == item.id else { return }

@@ -33,6 +33,8 @@ struct Element {
     let note: String?
     let color: DrawRequest.Shape.Color
     let isDashed: Bool
+    /// Which part of the step guide's instruction it is about. Shown in front of the note.
+    var step: Int?
     /// Where the note goes. `Labels` decides that, and the note only shows once it did.
     var label: Label?
 
@@ -48,25 +50,57 @@ struct Element {
     private static let leaderThickness: CGFloat = 1.5
     private static let padding: CGFloat = 4
     private static let arrowLength: CGFloat = 55
+    private static let badgeSize: CGFloat = 16
+    private static let badgeGap: CGFloat = 5
 
     /// Draws into the current context, which has to measure in points from the top left.
-    func draw(in bounds: CGRect) {
+    /// `highlight` goes from 0 to 1.
+    func draw(in bounds: CGRect, highlight: CGFloat = 0) {
+        let color = color.color.blended(withFraction: highlight, of: .systemOrange) ?? color.color
         let lines = lines(in: bounds) + [leader].compactMap { $0 }
+        for line in lines { line.lineWidth += 2 * highlight }
         Self.outline.color.set()
         for line in lines {
             line.lineWidth += Self.outline.thickness * 2
             line.stroke()
             line.lineWidth -= Self.outline.thickness * 2
         }
-        color.color.set()
+        color.set()
         for line in lines { line.stroke() }
-        if let text, let bubble = label?.bubble {
+        if let bubble = label?.bubble {
             let edge = Self.outline.thickness
             Self.outline.color.set()
             NSBezierPath(roundedRect: bubble.insetBy(dx: -edge, dy: -edge), xRadius: 6 + edge, yRadius: 6 + edge).fill()
-            color.color.set()
+            color.set()
             NSBezierPath(roundedRect: bubble, xRadius: 6, yRadius: 6).fill()
-            text.draw(with: bubble.insetBy(dx: 7, dy: 4), options: .usesLineFragmentOrigin)
+            var inside = bubble.insetBy(dx: 7, dy: 4)
+            if let step {
+                drawBadge(step, in: CGRect(x: inside.minX, y: inside.minY, width: Self.badgeSize, height: Self.badgeSize), color: color)
+                inside.origin.x += Self.badgeSize + Self.badgeGap
+                inside.size.width -= Self.badgeSize + Self.badgeGap
+            }
+            text?.draw(with: inside, options: .usesLineFragmentOrigin)
+        }
+    }
+
+    private func drawBadge(_ step: Int, in circle: CGRect, color: NSColor) {
+        NSColor.white.set()
+        NSBezierPath(ovalIn: circle).fill()
+        let number = NSAttributedString(string: "\(step)", attributes: [
+            .font: NSFont.systemFont(ofSize: 11, weight: .bold), .foregroundColor: color,
+        ])
+        let size = number.size()
+        number.draw(at: CGPoint(x: circle.midX - size.width / 2, y: circle.midY - size.height / 2))
+    }
+
+    /// What the user should look at, with a little room around it.
+    func spotlight(in bounds: CGRect) -> CGPath {
+        switch mark {
+        case .box(let target), .arrow(let target):
+            return CGPath(roundedRect: target.insetBy(dx: -8, dy: -8), cornerWidth: 8, cornerHeight: 8, transform: nil)
+        case .line, .curve:
+            let line = lines(in: bounds)[0].cgPath
+            return mark.isClosed ? line : line.copy(strokingWithWidth: 24, lineCap: .round, lineJoin: .round, miterLimit: 10)
         }
     }
 
@@ -90,13 +124,17 @@ struct Element {
 
     // MARK: For placing the note
 
-    var hasNote: Bool { note?.isEmpty == false }
+    var hasNote: Bool { note?.isEmpty == false || step != nil }
 
-    /// How large the note's bubble is.
+    /// How large the note's bubble is, including the number.
     func noteSize(in bounds: CGRect) -> CGSize? {
-        guard let text else { return nil }
+        guard hasNote else { return nil }
         let widest = max(min(260, bounds.width - 24), 40)
-        let size = text.boundingRect(with: CGSize(width: widest, height: 400), options: .usesLineFragmentOrigin).integral.size
+        var size = text?.boundingRect(with: CGSize(width: widest, height: 400), options: .usesLineFragmentOrigin).integral.size ?? .zero
+        if step != nil {
+            size.width += Self.badgeSize + (size.width > 0 ? Self.badgeGap : 0)
+            size.height = max(size.height, Self.badgeSize)
+        }
         return CGSize(width: size.width + 14, height: size.height + 8)
     }
 

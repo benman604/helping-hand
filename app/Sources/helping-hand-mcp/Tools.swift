@@ -83,8 +83,11 @@ enum Tools {
             "type": "object",
             "properties": [
                 "instruction": ["type": "string", "description": """
-                    What to do, in one or two short sentences with exact names and values. \
-                    Put what to click or type in **bold**.
+                    What to do, in one to three short sentences with exact names and values. \
+                    You can add briefly what it is for. Write each action you draw a shape for as a link to the `step` of that shape: \
+                    "[Open Materials](1), then make it bumpy by [setting Height to Noise](2)." The user sees them numbered and underlined, \
+                    and pointing at one highlights its shape. Number them in the order to do them. \
+                    Put other names and values in **bold**.
                     """],
                 "reply": ["type": "string", "description": """
                     Your answer to what the user wrote, in one or two short sentences. It is shown above the step. \
@@ -95,7 +98,10 @@ enum Tools {
                 "image": ["type": "integer", "description": "With `shapes`: the number of the image they are measured in."],
                 "shapes": [
                     "type": "array", "items": shape,
-                    "description": "What to draw for this step, as in draw_on_screen. Show where to act whenever it is visible.",
+                    "description": """
+                        What to draw for this step, as in draw_on_screen. Show where to act whenever it is visible, \
+                        with a `step` and a `note` for each action.
+                        """,
                 ],
             ],
             "additionalProperties": false,
@@ -138,7 +144,15 @@ enum Tools {
                 "items": ["type": "array", "items": ["type": "number"], "minItems": 2, "maxItems": 2],
                 "description": "For a line or curve: the points it goes through in order, each as [x, y] in pixels of the image. End on the first point to close it.",
             ],
-            "note": ["type": "string", "description": "A few words shown next to it, such as \"Click here\"."],
+            "note": ["type": "string", "description": """
+                Its label: a word or short phrase that says what to do there, clear without reading anything else, \
+                such as "Open Materials", "Set to 1.5" or "Drop it here". If there is nothing to do, say what it is. \
+                Don't put a number in front, that is what `step` is for.
+                """],
+            "step": ["type": "integer", "minimum": 1, "maximum": 50, "description": """
+                Only for wait_for_user: the number of the action in `instruction` it belongs to. Shown in front of the note. \
+                Shapes for the same action share it, such as what to drag and where to.
+                """],
             "color": ["type": "string", "enum": ["pink", "purple"], "description": """
                 Pink by default. Use purple only to tell a second thing apart from the first, such as two melodies.
                 """],

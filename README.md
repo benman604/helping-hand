@@ -55,6 +55,7 @@ Elements are pink. Purple tells a second thing apart from the first, and dashed 
 A `Box | Arrow | Highlight` may be of of an element from the parse, or of arbitrary position/size.
 Elements aren't grouped: the user erases them one at a time, each with its label. They fade while the pointer is near or inside them, to show what is underneath.
 The app decides where labels go: never on another element, preferably where the screenshot has little detail (few sharp edges), and close by. Labels further away get a thin line to their element.
+A label says what to do there in a word or short phrase, like "Open Materials" or "Set to 1.5".
 
 #### `begin_guidance`
 
@@ -79,8 +80,8 @@ Shows one step, then blocks until the user clicks Next or writes something in th
 
 ```
 wait_for_user(
-  instruction: "Click **Add deploy key**",
-  image, shapes: what to draw for this step, same as draw_on_screen,
+  instruction: "[Paste your key](1), then [click Add key](2)",
+  image, shapes: what to draw for this step, same as draw_on_screen. `step: 1` belongs to [...](1),
   reply: answers what the user wrote, shown above the step. Without an instruction, the step stays,
   correction: true if the last step didn't work,
   remaining: ["Paste your key", "Click Add key"], only if the plan changed
@@ -137,7 +138,8 @@ Active when Claude calls `begin_guidance`. Think GPS, not slideshow: shows one s
 
 ```
 Set up a GitHub deploy key        3 / ~6
-Click "Add deploy key"
+(1) Paste your key, then (2) click Add key
+    ..............          .............
 [<] [Ask or change something] [Next]
 ```
 
@@ -148,7 +150,9 @@ Click "Add deploy key"
 [x] ends guidance, keeps sharing
 ```
 
-Each step is an instruction plus `Element`s pointing at where to act. The total is approximate since Claude may revise the remaining steps.
+Each step is an instruction plus `Element`s pointing at where to act. Parts of the instruction that have an `Element` get a number, also shown in its label, and a dotted underline. Hovering one turns it orange, and the canvas highlights its `Element` and darkens everything else. Hovering an `Element` lights up its text. The guide may repeat what labels say, and has room for what it's for.
+
+The total is approximate since Claude may revise the remaining steps.
 
 The loop:
 1. Claude calls `wait_for_user` with a step, which shows it and blocks until the user clicks Next or writes something

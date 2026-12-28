@@ -47,6 +47,8 @@ final class Guide: ObservableObject {
         /// What the user wrote last, until Claude moves on from it.
         var question: String?
         var reply: String?
+        /// Opened by the Debug button, so Claude has nothing to do with it.
+        var isSample = false
 
         /// What to show. While Claude checks a step, that is already the next one, in brief.
         var instruction: String {
@@ -70,6 +72,7 @@ final class Guide: ObservableObject {
         var isWaiting: Bool { if case .waiting = phase { true } else { false } }
         var isAnswering: Bool { if case .answering = phase { true } else { false } }
         var isFinished: Bool { if case .finished = phase { true } else { false } }
+        var isOpenForClaude: Bool { !isFinished && !isSample }
         var isLast: Bool { viewed == nil && upcoming.isEmpty }
         var canGoBack: Bool { isWaiting && (viewed ?? steps.count - 1) > 0 }
     }
@@ -151,6 +154,16 @@ final class Guide: ObservableObject {
         startTimer(Self.closesAfter) { $0.session = nil }
     }
 
+    // MARK: Debug
+
+    /// Not while Claude is guiding.
+    func showSample(_ instruction: String) {
+        guard session?.isOpenForClaude != true else { return }
+        timer?.cancel()
+        isSlow = false
+        session = Session(title: "Sample", steps: [instruction], upcoming: [], phase: .waiting, isSample: true)
+    }
+
     // MARK: User
 
     func back() {
@@ -161,6 +174,7 @@ final class Guide: ObservableObject {
     /// Returns to a later step, or says the current one is done.
     func next() {
         guard let session, session.isWaiting else { return }
+        if session.isSample { return close() }
         if let viewed = session.viewed {
             self.session?.viewed = viewed + 1 < session.steps.count - 1 ? viewed + 1 : nil
         } else {
@@ -179,6 +193,11 @@ final class Guide: ObservableObject {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let session, !session.isFinished, !text.isEmpty else { return }
         draft = ""
+        if session.isSample {
+            self.session?.question = text
+            self.session?.reply = "This is only a sample, so Claude doesn't get this."
+            return
+        }
         var new = answer ?? Answer()
         new.messages.append(.init(text: text, viewed: session.viewed.map { session.steps[$0] }))
         answer = new

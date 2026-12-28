@@ -93,7 +93,7 @@ enum BridgeServer {
 
         let targets = try Aim.resolve(shapes, from: earlier, now: now)
         try checkStillShared(item)
-        let new = zip(shapes, targets).map { Element(mark: $1.mark, note: $0.note, color: $0.color ?? .pink, isDashed: $0.dashed ?? false) }
+        let new = zip(shapes, targets).map { Element(mark: $1.mark, note: $0.note, color: $0.color ?? .pink, isDashed: $0.dashed ?? false, step: $0.step) }
         let state = AppState.shared
         state.show((keep ? state.drawings : []) + new, on: now)
         return (now, targets)
@@ -119,7 +119,7 @@ enum BridgeServer {
     @MainActor
     private static func show(_ request: StepRequest) async throws -> BridgeResponse {
         let guide = Guide.shared
-        guard let session = guide.session, !session.isFinished else { return .text(noGuide) }
+        guard let session = guide.session, session.isOpenForClaude else { return .text(noGuide) }
         // The user was faster. Claude should see that first, since the new step may not fit anymore.
         let instruction = request.instruction.flatMap { $0.isEmpty ? nil : $0 }
         let reply = request.reply.flatMap { $0.isEmpty ? nil : $0 }
@@ -145,6 +145,18 @@ enum BridgeServer {
             return .waiting(guide.startWaiting())
         }
 
+        if instruction != nil || request.shapes != nil {
+            // Or else the user would see a number without its counterpart.
+            let marked = Instruction(instruction ?? session.steps.last ?? "").steps
+            let drawn = Set(request.shapes.map { $0.compactMap(\.step) } ?? AppState.shared.drawings.compactMap(\.step))
+            guard marked == drawn else {
+                throw Refusal(message: """
+                    The numbers don't match, so nothing was shown. The instruction marks \(list(marked)), \
+                    but the shapes on screen would have `step` \(list(drawn)). Send it again with a shape for each \
+                    [action](number) and the other way around, or `shapes`: [] to remove the old ones.
+                    """)
+            }
+        }
         if let shapes = request.shapes, !shapes.isEmpty {
             guard let image = request.image else {
                 throw Refusal(message: "Give `image` too: the number of the image that `shapes` are measured in.")
@@ -163,10 +175,14 @@ enum BridgeServer {
         return .waiting(guide.startWaiting())
     }
 
+    private static func list(_ numbers: Set<Int>) -> String {
+        numbers.isEmpty ? "none" : numbers.sorted().map(String.init).joined(separator: ", ")
+    }
+
     @MainActor
     private static func checkAnswer(_ wait: Int) async -> BridgeResponse {
         let guide = Guide.shared
-        guard let session = guide.session, !session.isFinished else { return .text(noGuide) }
+        guard let session = guide.session, session.isOpenForClaude else { return .text(noGuide) }
         guard wait == guide.wait else { return .text("A later call to wait_for_user took over from this one.") }
         guard let answer = guide.takeAnswer() else { return .waiting(wait) }
         return await deliver(answer, in: session)
@@ -224,7 +240,7 @@ enum BridgeServer {
     @MainActor
     private static func end(_ request: EndRequest) async -> BridgeResponse {
         let guide = Guide.shared
-        guard let session = guide.session, !session.isFinished else { return .text(noGuide) }
+        guard let session = guide.session, session.isOpenForClaude else { return .text(noGuide) }
         // The user wants something else first.
         if guide.answer?.messages.isEmpty == false {
             guide.holdBack()

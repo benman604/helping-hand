@@ -11,7 +11,27 @@ final class BarHover: ObservableObject {
     /// Where dragging does something else than move the panel: the opacity slider or the text field.
     var undraggable = CGRect.null
 
+    /// Text in the step guide that is about a shape. It has several areas if it wraps.
+    struct StepArea: Equatable {
+        let step: Int
+        let frame: CGRect
+    }
+
+    /// Which of these is under the pointer.
+    @Published private(set) var step: Int?
+    /// The other way around: whose shape on the canvas the pointer is on.
+    @Published var shapeStep: Int?
+    /// Measured from `stepOrigin`. The text may change under a resting pointer.
+    var stepAreas: [StepArea] = [] { didSet { if stepAreas != oldValue { update(point) } } }
+    var stepOrigin = CGPoint.zero { didSet { if stepOrigin != oldValue { update(point) } } }
+    private var point: CGPoint?
+
     func update(_ point: CGPoint?) {
+        self.point = point
+        let hitStep = point.flatMap { point in
+            stepAreas.first { $0.frame.offsetBy(dx: stepOrigin.x, dy: stepOrigin.y).insetBy(dx: -1, dy: -2).contains(point) }?.step
+        }
+        if hitStep != step { step = hitStep }
         let hit = point.flatMap { point in frames.first { $0.value.contains(point) }?.key }
         if hit != button { button = hit }
     }

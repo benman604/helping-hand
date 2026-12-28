@@ -3,9 +3,9 @@
 ## Next
 
 - [x] **Let the user interject.** Replace the guide's "?" with an "Ask or change something" text field. Claude gets the message right away with a fresh screenshot. It can answer without moving on, or change the step or the plan. Should also work while Claude is checking a step.
-- [ ] **More standard labels** (prompt). The labels on the canvas should say what to do on their own, in a word or short phrase ("Set to 1.5"). Number them if a step has multiple clicks.
+- [x] **More standard labels** (prompt). The labels on the canvas should say what to do on their own, in a word or short phrase ("Set to 1.5"). Number them if a step has multiple clicks.
     - The guide repeats those instructions on purpose. It has room for a bit more, like what a click achieves or why.
-- [ ] **Structured steps in the guide.** List a step's clicks as separate rows instead of one block of text, each tied to its marker on the canvas. Hovering a row highlights its marker (and vice versa on hovering a canvas marker).
+- [x] **Structured steps in the guide.** The instruction still reads as text, but each part with a marker on the canvas gets a number and a dotted underline. Hovering it highlights its marker (and vice versa on hovering a canvas marker).
 - [ ] **Request to use.** The first Helping Hand call in an agent session asks the user to let that session in. Until they say yes, it gets nothing: no looking, drawing or guide.
     - Nothing shared yet: the prompt has the user pick a window or screen to share.
     - Already sharing: the prompt just asks to let this session into the current share.

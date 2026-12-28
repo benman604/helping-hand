@@ -52,6 +52,8 @@ public struct DrawRequest: Codable, Sendable {
         public let color: Color?
         /// For something that isn't there yet.
         public let dashed: Bool?
+        /// Which part of the step guide's instruction it is about.
+        public let step: Int?
     }
 
     /// Which earlier image the shapes are measured in.
