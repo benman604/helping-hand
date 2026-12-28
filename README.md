@@ -75,16 +75,17 @@ The plan is only an outline, used for the step count and to show the next step i
 
 #### `wait_for_user`
 
-Shows one step, then blocks until the user clicks a button in the step guide.
+Shows one step, then blocks until the user clicks Next or writes something in the step guide.
 
 ```
 wait_for_user(
   instruction: "Click **Add deploy key**",
   image, shapes: what to draw for this step, same as draw_on_screen,
+  reply: answers what the user wrote, shown above the step. Without an instruction, the step stays,
   correction: true if the last step didn't work,
   remaining: ["Paste your key", "Click Add key"], only if the plan changed
 )
--> done | stuck, with a new screenshot
+-> done | message, with a new screenshot
  | closed | still working
 ```
 
@@ -95,7 +96,7 @@ done, step worked      -> next step
 done, step didn't work -> correction, e.g. "You're in account settings, go back to the repo"
 done, user is ahead    -> skip the steps already finished
 done, goal is reached  -> end_guidance
-stuck                  -> same goal, explained more or done another way
+message                -> reply, and change the step or the plan if needed
 closed                 -> stop, guidance is over
 still working          -> call again without arguments to keep waiting
 ```
@@ -137,12 +138,12 @@ Active when Claude calls `begin_guidance`. Think GPS, not slideshow: shows one s
 ```
 Set up a GitHub deploy key        3 / ~6
 Click "Add deploy key"
-[<] [?] [Next]
+[<] [Ask or change something] [Next]
 ```
 
 ```
 [<] shows earlier steps again, without asking Claude
-[?] asks Claude to explain more or try another way
+[Ask or change something] sends Claude a message, e.g. "make it less reddish". Also works while Claude is busy: it reads the message before its next step is shown
 [Next] asks Claude to check the step and move on
 [x] ends guidance, keeps sharing
 ```
@@ -150,7 +151,7 @@ Click "Add deploy key"
 Each step is an instruction plus `Element`s pointing at where to act. The total is approximate since Claude may revise the remaining steps.
 
 The loop:
-1. Claude calls `wait_for_user` with a step, which shows it and blocks until the user clicks a button
+1. Claude calls `wait_for_user` with a step, which shows it and blocks until the user clicks Next or writes something
 2. On Next, the guide shows the next step in brief, and the user waits while Claude checks a new screenshot
 3. If the step worked, Claude sends the next one in full. If not, it sends a corrected step
 

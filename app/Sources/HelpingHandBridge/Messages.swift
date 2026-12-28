@@ -70,8 +70,10 @@ public struct BeginRequest: Codable, Sendable {
 
 /// The arguments of `wait_for_user`.
 public struct StepRequest: Codable, Sendable {
-    /// Leave out to keep waiting on the current step.
+    /// Leave out to stay on the current step.
     public let instruction: String?
+    /// Answers what the user wrote. Shown above the step.
+    public let reply: String?
     /// Whether this is another try at the step before.
     public let correction: Bool?
     /// The steps after this one in brief, if the plan changed.

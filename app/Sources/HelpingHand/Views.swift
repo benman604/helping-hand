@@ -8,8 +8,8 @@ final class BarHover: ObservableObject {
 
     @Published private(set) var button: String?
     var frames: [String: CGRect] = [:]
-    /// Where the opacity slider is, if it is showing.
-    var slider = CGRect.null
+    /// Where dragging does something else than move the panel: the opacity slider or the text field.
+    var undraggable = CGRect.null
 
     func update(_ point: CGPoint?) {
         let hit = point.flatMap { point in frames.first { $0.value.contains(point) }?.key }
@@ -89,8 +89,8 @@ private struct OpacitySlider: View {
             Slider(value: $value, in: 0.1...1)
                 .controlSize(.small)
                 .frame(width: 190)
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { BarHover.shared.slider = $0 }
-                .onDisappear { BarHover.shared.slider = .null }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { BarHover.shared.undraggable = $0 }
+                .onDisappear { BarHover.shared.undraggable = .null }
                 .accessibilityLabel("Opacity")
             Text(value, format: .percent.precision(.fractionLength(0)))
                 .font(.system(size: 11).monospacedDigit())

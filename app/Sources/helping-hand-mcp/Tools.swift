@@ -70,8 +70,10 @@ enum Tools {
     static let wait = Tool(
         name: "wait_for_user",
         description: """
-            Shows the user one step in the step guide, and waits until they did it or ask for help. \
+            Shows the user one step in the step guide, and waits until they did it or write something. \
             It returns a new image of the screen: check that the step worked, then send the next one or a correction. \
+            The user can write in the step guide at any time, to ask something or to change the step or the goal. \
+            Treat that like a message in the chat, but answer it here with `reply`. \
             A step is one action, or a few small related ones, and has to fit what is on the screen now. \
             The user reads the step guide, not the chat, so put everything they need in there. \
             If it returns while they are still working, call it without arguments to keep waiting. \
@@ -84,7 +86,11 @@ enum Tools {
                     What to do, in one or two short sentences with exact names and values. \
                     Put what to click or type in **bold**.
                     """],
-                "correction": ["type": "boolean", "description": "True if the last step didn't work and this is what to do instead."],
+                "reply": ["type": "string", "description": """
+                    Your answer to what the user wrote, in one or two short sentences. It is shown above the step. \
+                    Without an `instruction`, the current step stays as it is.
+                    """],
+                "correction": ["type": "boolean","description": "True if the last step didn't work and this is what to do instead."],
                 "remaining": steps("The steps after this one, in brief. Only needed if the plan changed."),
                 "image": ["type": "integer", "description": "With `shapes`: the number of the image they are measured in."],
                 "shapes": [

@@ -24,7 +24,7 @@ final class GuideController {
     private func show() {
         if panel == nil {
             // Always solid, since it is there to be read.
-            let new = FloatingPanel(content: GuideView(), hover: .guide, idleAlpha: 1)
+            let new = FloatingPanel(content: GuideView(), hover: .guide, idleAlpha: 1, takesText: true)
             place(new)
             panel = new
         }
@@ -69,8 +69,11 @@ struct GuideView: View {
         let session = guide.session ?? Guide.Session(title: " ", upcoming: [" "])
         VStack(alignment: .leading, spacing: 8) {
             header(session)
+            if session.viewed == nil, let question = session.question { exchange(question, session.reply) }
             VStack(alignment: .leading, spacing: 3) {
-                if session.isCorrection && session.viewed == nil && !session.isFinished {
+                if let status = status(session) {
+                    Text(status).font(.system(size: 11)).foregroundStyle(.secondary)
+                } else if session.isCorrection && session.viewed == nil && !session.isFinished {
                     Text("Not quite yet").font(.system(size: 11, weight: .semibold)).foregroundStyle(.orange)
                 }
                 Text(formatted(session.instruction))
@@ -104,32 +107,49 @@ struct GuideView: View {
         .foregroundStyle(.secondary)
     }
 
-    private func controls(_ session: Guide.Session) -> some View {
-        HStack(spacing: 6) {
-            if session.isWaiting {
-                BarButton(title: "Previous step", icon: "chevron.left", size: 13) { guide.back() }
-                    .disabled(!session.canGoBack)
-                    .opacity(session.canGoBack ? 1 : 0.3)
-                    .padding(.leading, -9)
-                Spacer()
-                if session.viewed == nil {
-                    BarButton(title: "I'm stuck", icon: "questionmark.circle") { guide.askForHelp() }
-                }
-                NextButton(title: session.isLast ? "Done" : "Next") { guide.next() }
-            } else {
-                ProgressView().controlSize(.small)
-                Text(status(session)).font(.system(size: 11)).foregroundStyle(.secondary)
-                Spacer()
+    /// What the user wrote, and what Claude said to it.
+    private func exchange(_ question: String, _ reply: String?) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(question).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2)
+            if let reply {
+                Text(formatted(reply)).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
             }
         }
-        .frame(height: 31)
+        .padding(.leading, 8)
+        .overlay(alignment: .leading) { Capsule().fill(.blue.opacity(0.7)).frame(width: 2) }
     }
 
-    private func status(_ session: Guide.Session) -> String {
+    private func controls(_ session: Guide.Session) -> some View {
+        HStack(alignment: .bottom, spacing: 6) {
+            Group {
+                if session.isWaiting {
+                    BarButton(title: "Previous step", icon: "chevron.left", size: 13) { guide.back() }
+                        .disabled(!session.canGoBack)
+                        .opacity(session.canGoBack ? 1 : 0.3)
+                } else {
+                    ProgressView().controlSize(.small).frame(width: 30, height: 31)
+                }
+            }
+            .padding(.leading, -9)
+            MessageField(text: $guide.draft) { guide.send() }
+            // Not next to each other, so nobody clicks Next and leaves their message behind.
+            let isWriting = !guide.draft.isEmpty
+            if isWriting || session.isWaiting {
+                MainButton(title: isWriting ? "Send" : session.isLast ? "Done" : "Next") {
+                    if isWriting { guide.send() } else { guide.next() }
+                }
+            }
+        }
+        .frame(minHeight: 31)
+    }
+
+    /// What Claude is doing, if the user is waiting for it.
+    private func status(_ session: Guide.Session) -> String? {
+        if session.isWaiting || session.isFinished { return nil }
         if guide.isSlow { return "Still waiting. Claude may need you in the chat." }
         switch session.phase {
         case .starting: return "Getting ready…"
-        case .explaining: return "Finding another way to explain…"
+        case .answering: return "Reading your message…"
         default: return "Checking your last step…"
         }
     }
@@ -142,7 +162,7 @@ struct GuideView: View {
 }
 
 /// The only button with a color, since it is the one that tells Claude to go on.
-private struct NextButton: View {
+private struct MainButton: View {
     let title: String
     let action: () -> Void
 
@@ -155,10 +175,31 @@ private struct NextButton: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 14)
                 .frame(height: 25)
-                .background(.blue.opacity(hover.button == "Next" ? 1 : 0.8), in: Capsule())
+                .background(.blue.opacity(hover.button == "Main" ? 1 : 0.8), in: Capsule())
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .hoverTarget("Next", in: hover)
+        .hoverTarget("Main", in: hover)
+        .padding(.bottom, 3)
+    }
+}
+
+/// Grows with what is in it. Return sends.
+private struct MessageField: View {
+    @Binding var text: String
+    let send: () -> Void
+
+    var body: some View {
+        TextField("Ask or change something", text: $text, axis: .vertical)
+            .textFieldStyle(.plain)
+            .font(.system(size: 12))
+            .lineLimit(1...4)
+            .onSubmit(send)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(.primary.opacity(0.14), in: RoundedRectangle(cornerRadius: 12.5))
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { BarHover.guide.undraggable = $0 }
+            .onDisappear { BarHover.guide.undraggable = .null }
+            .padding(.vertical, 3)
     }
 }

@@ -2,19 +2,34 @@ import Foundation
 
 /// The step by step guidance Claude is giving, if any. Claude sends one step at a time and waits.
 /// The user does it and clicks Next, and Claude checks the screen before it sends the next one.
+/// The user can also write to Claude at any point.
 @MainActor
 final class Guide: ObservableObject {
     static let shared = Guide()
 
-    enum Answer { case done, stuck }
+    /// What Claude hasn't heard yet.
+    struct Answer {
+        struct Message {
+            let text: String
+            /// The earlier step the user was looking at, if any.
+            let viewed: String?
+        }
+
+        var isDone = false
+        var messages: [Message] = []
+        /// Claude sent something in the meantime, which wasn't shown because it hadn't heard this.
+        var heldSomethingBack = false
+    }
 
     enum Phase {
         /// Claude is writing the first step.
         case starting
         /// The user is doing the current step.
         case waiting
-        /// Claude is looking at how the step went, or explaining it another way.
-        case checking, explaining
+        /// Claude is looking at how the step went.
+        case checking
+        /// Claude is reading what the user wrote during the current step.
+        case answering
         case finished(String)
     }
 
@@ -29,12 +44,15 @@ final class Guide: ObservableObject {
         var isCorrection = false
         /// The earlier step the user went back to, if any.
         var viewed: Int?
+        /// What the user wrote last, until Claude moves on from it.
+        var question: String?
+        var reply: String?
 
         /// What to show. While Claude checks a step, that is already the next one, in brief.
         var instruction: String {
             if let viewed { return steps[viewed] }
             switch phase {
-            case .waiting, .explaining: return steps.last ?? ""
+            case .waiting, .answering: return steps.last ?? ""
             case .starting, .checking: return upcoming.first ?? "That should be it!"
             case .finished(let message): return message
             }
@@ -44,12 +62,13 @@ final class Guide: ObservableObject {
             if let viewed { return viewed + 1 }
             switch phase {
             case .starting, .checking: return min(steps.count + 1, count)
-            case .waiting, .explaining, .finished: return steps.count
+            case .waiting, .answering, .finished: return steps.count
             }
         }
 
         var count: Int { steps.count + upcoming.count }
         var isWaiting: Bool { if case .waiting = phase { true } else { false } }
+        var isAnswering: Bool { if case .answering = phase { true } else { false } }
         var isFinished: Bool { if case .finished = phase { true } else { false } }
         var isLast: Bool { viewed == nil && upcoming.isEmpty }
         var canGoBack: Bool { isWaiting && (viewed ?? steps.count - 1) > 0 }
@@ -61,6 +80,8 @@ final class Guide: ObservableObject {
 
     @Published private(set) var session: Session?
     @Published private(set) var isSlow = false
+    /// What the user is writing.
+    @Published var draft = ""
     /// Which call to `wait_for_user` gets the answer: the latest.
     private(set) var wait = 0
     private(set) var stepShown = Date.distantPast
@@ -72,24 +93,29 @@ final class Guide: ObservableObject {
 
     func begin(_ title: String, plan: [String]) {
         AppState.shared.drawings = []
-        answer = nil
-        session = Session(title: title, upcoming: plan)
+        // Claude may start over before it heard what the user wrote.
+        let unheard = answer?.messages ?? []
+        answer = unheard.isEmpty ? nil : Answer(messages: unheard)
+        session = Session(title: title, upcoming: plan, question: unheard.last?.text)
         startSlowTimer()
     }
 
-    /// `remaining` is what comes after this step, or nil if the plan still holds.
-    func show(_ instruction: String, isCorrection: Bool, remaining: [String]?) {
+    /// Without an instruction, the current step stays. `remaining` is what comes after the step,
+    /// or nil if the plan still holds.
+    func show(_ instruction: String?, reply: String?, isCorrection: Bool, remaining: [String]?) {
         guard var new = session else { return }
-        var replaces = isCorrection
-        if case .explaining = new.phase { replaces = true }
-        if replaces, !new.steps.isEmpty {
-            new.steps[new.steps.count - 1] = instruction
-        } else {
-            new.steps.append(instruction)
-            new.upcoming = Array(new.upcoming.dropFirst())
+        if let instruction {
+            if isCorrection || new.isAnswering, !new.steps.isEmpty {
+                new.steps[new.steps.count - 1] = instruction
+            } else {
+                new.steps.append(instruction)
+                new.upcoming = Array(new.upcoming.dropFirst())
+            }
+            new.isCorrection = isCorrection
         }
         if let remaining { new.upcoming = remaining }
-        new.isCorrection = isCorrection
+        new.reply = reply
+        if reply == nil { new.question = nil }
         new.viewed = nil
         new.phase = .waiting
         session = new
@@ -103,6 +129,9 @@ final class Guide: ObservableObject {
         return wait
     }
 
+    /// Call this instead of showing something that Claude sent before it heard the answer.
+    func holdBack() { answer?.heldSomethingBack = true }
+
     func takeAnswer() -> Answer? {
         defer { answer = nil }
         return answer
@@ -113,6 +142,8 @@ final class Guide: ObservableObject {
         AppState.shared.drawings = []
         answer = nil
         new.viewed = nil
+        new.question = nil
+        new.reply = nil
         new.upcoming = []
         new.phase = .finished(message)
         session = new
@@ -134,13 +165,28 @@ final class Guide: ObservableObject {
             self.session?.viewed = viewed + 1 < session.steps.count - 1 ? viewed + 1 : nil
         } else {
             AppState.shared.drawings = [] // They belong to the step that is done.
-            reply(.done, .checking)
+            answer = Answer(isDone: true)
+            self.session?.phase = .checking
+            self.session?.isCorrection = false
+            self.session?.question = nil
+            self.session?.reply = nil
+            startSlowTimer()
         }
     }
 
-    func askForHelp() {
-        guard let session, session.isWaiting, session.viewed == nil else { return }
-        reply(.stuck, .explaining)
+    /// Sends the draft. If Claude is busy, it hears it before its next step is shown.
+    func send() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let session, !session.isFinished, !text.isEmpty else { return }
+        draft = ""
+        var new = answer ?? Answer()
+        new.messages.append(.init(text: text, viewed: session.viewed.map { session.steps[$0] }))
+        answer = new
+        self.session?.question = text
+        self.session?.reply = nil
+        self.session?.viewed = nil
+        if session.isWaiting { self.session?.phase = .answering }
+        startSlowTimer()
     }
 
     func close() {
@@ -149,14 +195,8 @@ final class Guide: ObservableObject {
         timer?.cancel()
         isSlow = false
         answer = nil
+        draft = ""
         self.session = nil
-    }
-
-    private func reply(_ answer: Answer, _ phase: Phase) {
-        self.answer = answer
-        session?.phase = phase
-        session?.isCorrection = false
-        startSlowTimer()
     }
 
     private func startSlowTimer() {

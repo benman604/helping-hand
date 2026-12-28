@@ -18,7 +18,7 @@ enum BridgeServer {
                     case .beginGuidance(let request): return .text(try await begin(request))
                     case .showStep(let request): return try await show(request)
                     case .checkAnswer(let wait): return await checkAnswer(wait)
-                    case .endGuidance(let request): return .text(await end(request))
+                    case .endGuidance(let request): return await end(request)
                     }
                 } catch let refusal as Refusal {
                     return .failure(refusal.message)
@@ -121,11 +121,20 @@ enum BridgeServer {
         let guide = Guide.shared
         guard let session = guide.session, !session.isFinished else { return .text(noGuide) }
         // The user was faster. Claude should see that first, since the new step may not fit anymore.
-        if guide.answer != nil { return .waiting(guide.startWaiting()) }
+        let instruction = request.instruction.flatMap { $0.isEmpty ? nil : $0 }
+        let reply = request.reply.flatMap { $0.isEmpty ? nil : $0 }
+        let isBare = instruction == nil && reply == nil
+        if guide.answer != nil {
+            if !isBare { guide.holdBack() }
+            return .waiting(guide.startWaiting())
+        }
 
-        guard let instruction = request.instruction, !instruction.isEmpty else {
+        if instruction == nil, !session.isWaiting, !session.isAnswering {
+            throw Refusal(message: "The user is waiting for the next step. Give the `instruction` to show, or call end_guidance.")
+        }
+        if isBare {
             guard session.isWaiting else {
-                throw Refusal(message: "The user is waiting for you. Give the `instruction` to show, or call end_guidance.")
+                throw Refusal(message: "The user is waiting for an answer to what they wrote. Give a `reply`, an `instruction`, or both.")
             }
             guard Date().timeIntervalSince(guide.stepShown) < longestStep else {
                 return .text("""
@@ -141,13 +150,16 @@ enum BridgeServer {
                 throw Refusal(message: "Give `image` too: the number of the image that `shapes` are measured in.")
             }
             _ = try await place(shapes, from: image, keep: false)
+        } else if request.shapes != nil {
+            AppState.shared.drawings = []
         }
-        // The user may have closed the guide or clicked something in the meantime.
+        // The user may have closed the guide, clicked or written something in the meantime.
         guard guide.session != nil, guide.answer == nil else {
             AppState.shared.drawings = []
+            guide.holdBack()
             return guide.session == nil ? .text(noGuide) : .waiting(guide.startWaiting())
         }
-        guide.show(instruction, isCorrection: request.correction == true, remaining: request.remaining)
+        guide.show(instruction, reply: reply, isCorrection: request.correction == true, remaining: request.remaining)
         return .waiting(guide.startWaiting())
     }
 
@@ -157,24 +169,46 @@ enum BridgeServer {
         guard let session = guide.session, !session.isFinished else { return .text(noGuide) }
         guard wait == guide.wait else { return .text("A later call to wait_for_user took over from this one.") }
         guard let answer = guide.takeAnswer() else { return .waiting(wait) }
+        return await deliver(answer, in: session)
+    }
 
+    /// Tells Claude what the user did or wrote, with a new image.
+    @MainActor
+    private static func deliver(_ answer: Guide.Answer, in session: Guide.Session) async -> BridgeResponse {
+        let guide = Guide.shared
         let step = session.steps.last ?? ""
-        let text: String
-        switch answer {
-        case .done:
+        var lines: [String] = []
+        if answer.heldSomethingBack {
+            lines.append("What you just sent was not shown, because the user was faster. Send it again if it still fits.")
+        }
+        if answer.isDone {
             let next = session.upcoming.first.map {
                 "If it did, send the next step (\"\($0)\"), or skip what they already did. If the whole task is done, call end_guidance."
             } ?? "This was the last planned step, so if the whole task is done, call end_guidance."
-            text = """
+            lines.append("""
                 The user says they did this step: "\(step)". Check in the image whether it worked. \(next) \
                 If it didn't work, send what to do instead, with `correction`. They can't go on until you answer, so be quick.
-                """
-        case .stuck:
-            text = """
-                The user is stuck on this step: "\(step)". Look at what is on their screen, \
-                then explain the step in more detail or another way.
-                """
+                """)
         }
+        if !answer.messages.isEmpty {
+            for message in answer.messages {
+                let place = message.viewed.map { ", while looking back at the step \"\($0)\"" } ?? ""
+                lines.append("The user wrote in the step guide\(place): \"\(message.text)\"")
+            }
+            if session.isAnswering {
+                lines.append("""
+                    They are still on this step: "\(step)". Call wait_for_user with a `reply`. Alone, it keeps the step and its drawings. \
+                    To explain the step better or do something else instead, also give an `instruction`, which replaces the step, \
+                    with new `shapes` (or [] to remove the old ones), and `remaining` if the plan changes. They are waiting, so be quick.
+                    """)
+            } else {
+                lines.append("""
+                    Call wait_for_user with a `reply` and the `instruction` for the next step, and `remaining` if this changes the plan. \
+                    They are waiting, so be quick.
+                    """)
+            }
+        }
+        let text = lines.joined(separator: "\n")
 
         do {
             let picture = try await look(LookRequest())
@@ -188,10 +222,16 @@ enum BridgeServer {
     }
 
     @MainActor
-    private static func end(_ request: EndRequest) -> String {
-        guard let session = Guide.shared.session, !session.isFinished else { return noGuide }
-        Guide.shared.finish(request.message ?? "All done!")
-        return "The step guide shows your message and closes by itself. The user is still sharing."
+    private static func end(_ request: EndRequest) async -> BridgeResponse {
+        let guide = Guide.shared
+        guard let session = guide.session, !session.isFinished else { return .text(noGuide) }
+        // The user wants something else first.
+        if guide.answer?.messages.isEmpty == false {
+            guide.holdBack()
+            if let answer = guide.takeAnswer() { return await deliver(answer, in: session) }
+        }
+        guide.finish(request.message ?? "All done!")
+        return .text("The step guide shows your message and closes by itself. The user is still sharing.")
     }
 
     // MARK: Checks

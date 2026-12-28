@@ -45,14 +45,17 @@ final class FloatingPanel: NSPanel {
 
     private let hover: BarHover
     private let idleAlpha: CGFloat
+    private let takesText: Bool
     private var dragStart: (pointer: NSPoint, origin: NSPoint)?
     private var isDragging = false
+    private var isTextClicked = false
     private var targetAlpha: CGFloat = 1
     private var systemAppearance: AnyCancellable?
 
-    init(content: some View, hover: BarHover, idleAlpha: CGFloat) {
+    init(content: some View, hover: BarHover, idleAlpha: CGFloat, takesText: Bool = false) {
         self.hover = hover
         self.idleAlpha = idleAlpha
+        self.takesText = takesText
         let content = content.environmentObject(hover)
         let view = FirstClickHostingView(rootView: AnyView(content))
         super.init(contentRect: NSRect(origin: .zero, size: view.fittingSize),
@@ -74,6 +77,24 @@ final class FloatingPanel: NSPanel {
             rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect], owner: self))
         view.sizingOptions = []
         view.rootView = AnyView(content.onGeometryChange(for: CGSize.self) { $0.size } action: { [weak self] in self?.fit($0) })
+    }
+
+    /// Only clicking the text field takes the keyboard from the app the user is working in.
+    override var canBecomeKey: Bool { takesText && (isTextClicked || isKeyWindow) }
+
+    /// These normally come from the Edit menu, which a menu bar app doesn't show.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if super.performKeyEquivalent(with: event) { return true }
+        let action: Selector? = switch (event.modifierFlags.intersection([.command, .shift, .option, .control]), event.charactersIgnoringModifiers) {
+        case (.command, "x"): #selector(NSText.cut)
+        case (.command, "c"): #selector(NSText.copy(_:))
+        case (.command, "v"): #selector(NSText.paste)
+        case (.command, "a"): #selector(NSText.selectAll)
+        case (.command, "z"): Selector(("undo:"))
+        default: nil
+        }
+        guard let action else { return false }
+        return NSApp.sendAction(action, to: nil, from: self)
     }
 
     /// Grows or shrinks at the bottom, so the buttons stay where they are.
@@ -108,10 +129,14 @@ final class FloatingPanel: NSPanel {
     override func sendEvent(_ event: NSEvent) {
         switch event.type {
         case .leftMouseDown:
-            // Dragging the slider shouldn't drag the bar.
+            // Dragging the slider or selecting text shouldn't drag the panel.
             let point = CGPoint(x: event.locationInWindow.x, y: frame.height - event.locationInWindow.y)
-            dragStart = hover.slider.contains(point) ? nil : (pointer(), frame.origin)
+            let isFixed = hover.undraggable.contains(point)
+            dragStart = isFixed ? nil : (pointer(), frame.origin)
+            isTextClicked = takesText && isFixed
+            if isTextClicked { makeKey() }
             super.sendEvent(event)
+            isTextClicked = false
         case .leftMouseDragged:
             guard let start = dragStart else { return super.sendEvent(event) }
             let now = pointer()
