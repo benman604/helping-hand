@@ -22,6 +22,15 @@ struct Element {
         /// Through these points, straight or smoothly.
         case line([CGPoint]), curve([CGPoint])
 
+        /// Whether it goes all the way around something.
+        var isClosed: Bool {
+            switch self {
+            case .box: true
+            case .arrow: false
+            case .line(let points), .curve(let points): points.count > 3 && points.first == points.last
+            }
+        }
+
         /// What it is about, not counting the arrow itself.
         var frame: CGRect {
             switch self {
@@ -68,6 +77,17 @@ struct Element {
     func isTouched(by eraser: Eraser, in bounds: CGRect) -> Bool {
         let (lines, note) = layout(in: bounds)
         return lines.contains { eraser.touches($0) } || note.map { eraser.touches($0.bubble) } == true
+    }
+
+    /// Unlike erasing, this counts the inside of boxes and other closed shapes too.
+    func isNear(_ point: CGPoint, within distance: CGFloat, in bounds: CGRect) -> Bool {
+        let (lines, note) = layout(in: bounds)
+        if mark.isClosed, lines[0].contains(point) { return true }
+        if let note, note.bubble.insetBy(dx: -distance, dy: -distance).contains(point) { return true }
+        return lines.contains {
+            $0.cgPath.copy(strokingWithWidth: $0.lineWidth + distance * 2, lineCap: .round, lineJoin: .round, miterLimit: 10)
+                .contains(point)
+        }
     }
 
     private typealias Note = (text: NSAttributedString, bubble: CGRect)
