@@ -83,7 +83,7 @@ final class AppState: ObservableObject {
         }
     }
     /// What Claude drew on the shared window.
-    @Published var drawings: [Drawing] = []
+    @Published var drawings: [Element] = []
     /// What the user drew on it.
     @Published var strokes: [Stroke] = []
     @Published private(set) var tool: Tool?
@@ -132,8 +132,10 @@ final class AppState: ObservableObject {
 
     // MARK: Debug
 
+    /// Draws samples in place of what Claude drew, and saves a screenshot with them. They stay, to try things on.
     func saveDebugScreenshot() async {
         guard let item = current else { return }
+        drawings = SampleDrawings.make(in: item.currentSize)
         do {
             try await DebugDump.save(item)
         } catch {

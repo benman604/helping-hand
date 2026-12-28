@@ -93,7 +93,7 @@ enum BridgeServer {
         try checkStillShared(item)
         let new = zip(shapes, targets).map { Element(mark: $1.mark, note: $0.note, color: $0.color ?? .pink, isDashed: $0.dashed ?? false) }
         let state = AppState.shared
-        state.drawings = (keep ? state.drawings : []) + [Drawing(elements: new)]
+        state.drawings = (keep ? state.drawings : []) + new
         return (now, targets)
     }
 

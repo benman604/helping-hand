@@ -46,15 +46,14 @@ The parse maps from text/icon/button/etc. elements to precise position on screen
 Draws on the shared window/screen.
 
 ```
-Canvas = [Drawing] by Claude + [Stroke] by the user, cleared when sharing stops or switches
-Drawing = [Element], logically grouped shapes and strokes
+Canvas = [Element] by Claude + [Stroke] by the user, cleared when sharing stops or switches
 Element = Line | Curve | Box | Arrow | Text | Highlight
 ```
 
 A `Line` goes straight from point to point, a `Curve` goes smoothly through them.
 Elements are pink. Purple tells a second thing apart from the first, and dashed means it isn't there yet.
 A `Box | Arrow | Highlight` may be of of an element from the parse, or of arbitrary position/size.
-`Drawing`s have associated ids used only by the agent to delete all enclosed elements as a group.
+Elements aren't grouped: the user erases them one at a time, each with its label. They fade while the pointer is near or inside them, to show what is underneath.
 
 #### `begin_guidance`
 
@@ -116,7 +115,7 @@ Claude Code moves tool calls to the background after 2 minutes, so `wait_for_use
 
 #### `end_guidance`
 
-Clears the `Drawing`s and shows a closing message once the task is finished, then the step guide closes by itself. Sharing stays on.
+Clears Claude's `Element`s and shows a closing message once the task is finished, then the step guide closes by itself. Sharing stays on.
 
 ### Overlay
 
@@ -125,7 +124,7 @@ Always active when sharing. Similar to the Zoom floating controls while sharing 
 
 ```
 [Pencil] shows a few colors to pick from
-[Eraser] erases entire strokes by the user, or Drawings by Claude
+[Eraser] erases one thing at a time: a stroke by the user, or a shape by Claude with its label
 [Clear]
 [Opacity] default 1, sets opacity of all whiteboard elements
 [Stop] quits sharing
@@ -147,7 +146,7 @@ Click "Add deploy key"
 [x] ends guidance, keeps sharing
 ```
 
-Each step is an instruction plus a `Drawing` pointing at where to act. The total is approximate since Claude may revise the remaining steps.
+Each step is an instruction plus `Element`s pointing at where to act. The total is approximate since Claude may revise the remaining steps.
 
 The loop:
 1. Claude calls `wait_for_user` with a step, which shows it and blocks until the user clicks a button

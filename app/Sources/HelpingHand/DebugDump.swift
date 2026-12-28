@@ -2,7 +2,7 @@ import AppKit
 import ImageIO
 import UniformTypeIdentifiers
 
-/// Saves what Claude would get to dump/screenshots, to check it.
+/// Saves what Claude would get to dump/screenshots, to check it. Claude's own drawings are in it too.
 enum DebugDump {
     enum Failure: LocalizedError {
         case noDumpDirectory
@@ -25,8 +25,11 @@ enum DebugDump {
         formatter.dateFormat = "yyyy-MM-dd_HH-mm-ss-SSS"
         let name = formatter.string(from: Date())
 
-        let strokes = AppState.shared.strokes
-        let picture = try Look(whole: screenshot).picture { _ in for stroke in strokes { stroke.draw() } }
+        let drawings = AppState.shared.drawings, strokes = AppState.shared.strokes
+        let picture = try Look(whole: screenshot).picture { _ in
+            for drawing in drawings { drawing.draw(in: screenshot.bounds) }
+            for stroke in strokes { stroke.draw() }
+        }
         try write(picture, to: folder.appendingPathComponent(name + "-claude.png"))
     }
 

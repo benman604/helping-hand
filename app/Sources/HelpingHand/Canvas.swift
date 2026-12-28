@@ -7,12 +7,7 @@ final class CanvasView: NSView {
     private static let fadeDuration: CGFloat = 0.15
     private static let fadeInterval: CGFloat = 1.0 / 30
 
-    var drawings: [Drawing] = [] {
-        didSet {
-            elements = drawings.flatMap(\.elements)
-            resetFading()
-        }
-    }
+    var drawings: [Element] = [] { didSet { resetFading() } }
     var strokes: [Stroke] = [] { didSet { needsDisplay = true } }
     var tool: Tool? {
         didSet {
@@ -25,8 +20,7 @@ final class CanvasView: NSView {
     /// Replaceable so tests can move it.
     var pointer: () -> NSPoint = { NSEvent.mouseLocation }
 
-    /// Everything Claude drew, and how visible each one is right now.
-    private var elements: [Element] = []
+    /// How visible each of `drawings` is right now.
     private var alphas: [CGFloat] = []
     private var fadeTimer: Timer?
 
@@ -40,12 +34,12 @@ final class CanvasView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
-        for (element, alpha) in zip(elements, alphas) {
+        for (drawing, alpha) in zip(drawings, alphas) {
             // Fade each one as a whole, so its outline doesn't show through.
             context.saveGState()
             context.setAlpha(alpha)
             context.beginTransparencyLayer(auxiliaryInfo: nil)
-            element.draw(in: bounds)
+            drawing.draw(in: bounds)
             context.endTransparencyLayer()
             context.restoreGState()
         }
@@ -58,11 +52,11 @@ final class CanvasView: NSView {
     /// What Claude drew fades while the pointer is near, to show what is under it. Not while the user
     /// draws or erases, since they aren't using the window then.
     private func resetFading() {
-        alphas = elements.map { _ in 1 }
+        alphas = drawings.map { _ in 1 }
         needsDisplay = true
         fadeTimer?.invalidate()
         fadeTimer = nil
-        guard !elements.isEmpty, tool == nil else { return }
+        guard !drawings.isEmpty, tool == nil else { return }
         // Clicks go through this window, so it isn't told when the pointer moves.
         let timer = Timer(timeInterval: Self.fadeInterval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateFading() }
@@ -75,8 +69,8 @@ final class CanvasView: NSView {
         guard let window, !isHidden else { return }
         let point = convert(window.convertPoint(fromScreen: pointer()), from: nil)
         let step = (1 - Self.fadedAlpha) * Self.fadeInterval / Self.fadeDuration
-        let new = zip(elements, alphas).map { element, alpha in
-            element.isNear(point, within: Self.fadeDistance, in: bounds)
+        let new = zip(drawings, alphas).map { drawing, alpha in
+            drawing.isNear(point, within: Self.fadeDistance, in: bounds)
                 ? max(alpha - step, Self.fadedAlpha) : min(alpha + step, 1)
         }
         guard new != alphas else { return }
@@ -117,7 +111,7 @@ final class CanvasView: NSView {
         erasedTo = nil
     }
 
-    /// Erases everything touched on the way: single strokes, or a whole drawing by Claude.
+    /// Erases everything touched on the way: strokes by the user, and shapes by Claude with their notes.
     private func erase(to point: CGPoint) {
         let eraser = Eraser(from: erasedTo ?? point, to: point)
         erasedTo = point

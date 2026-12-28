@@ -1,20 +1,8 @@
 import AppKit
 import HelpingHandBridge
 
-/// What Claude drew in one go. The user erases it as a whole.
-struct Drawing {
-    let elements: [Element]
-
-    func draw(in bounds: CGRect) {
-        for element in elements { element.draw(in: bounds) }
-    }
-
-    func isTouched(by eraser: Eraser, in bounds: CGRect) -> Bool {
-        elements.contains { $0.isTouched(by: eraser, in: bounds) }
-    }
-}
-
-/// One shape with an optional note. Positions are in points from the shared window's top left.
+/// One shape Claude drew, with an optional note. The user erases the two together.
+/// Positions are in points from the shared window's top left.
 struct Element {
     enum Mark {
         /// Around or pointing at this.
