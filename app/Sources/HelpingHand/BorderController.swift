@@ -49,8 +49,10 @@ final class BorderController {
             .removeDuplicates()
             .sink { [weak self] in self?.follow($0) }
             .store(in: &subscriptions)
+        // They are about the current step, so they don't fit while the user reads an earlier one.
         AppState.shared.$drawings
-            .sink { [weak self] in self?.canvas.drawings = $0 }
+            .combineLatest(Guide.shared.$session.map { $0?.viewed != nil }.removeDuplicates())
+            .sink { [weak self] drawings, isReadingBack in self?.canvas.drawings = isReadingBack ? [] : drawings }
             .store(in: &subscriptions)
         AppState.shared.$strokes
             .sink { [weak self] in self?.canvas.strokes = $0 }

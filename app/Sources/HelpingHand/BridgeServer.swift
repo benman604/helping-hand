@@ -15,6 +15,10 @@ enum BridgeServer {
                     switch request {
                     case .lookAtScreen(let request): return .picture(try await look(request))
                     case .drawOnScreen(let request): return .picture(try await draw(request))
+                    case .beginGuidance(let request): return .text(try await begin(request))
+                    case .showStep(let request): return try await show(request)
+                    case .checkAnswer(let wait): return await checkAnswer(wait)
+                    case .endGuidance(let request): return .text(await end(request))
                     }
                 } catch let refusal as Refusal {
                     return .failure(refusal.message)
@@ -59,22 +63,12 @@ enum BridgeServer {
 
     @MainActor
     private static func draw(_ request: DrawRequest) async throws -> PictureReply {
-        let item = try sharedItem()
-        if case .unknown = item.id { throw Refusal(message: "Drawing doesn't work on what is being shared. Ask the user to share a window or screen.") }
-        guard !request.shapes.isEmpty else { throw Refusal(message: "Give at least one shape to draw.") }
-        let now = try await Screenshot.take(of: item)
-        let earlier = try earlierLook(request.image, now: now)
-
-        let targets = try Aim.resolve(request.shapes, from: earlier, now: now)
-        try checkStillShared(item)
-        let new = zip(request.shapes, targets).map { Element(mark: $1.mark, note: $0.note, color: $0.color ?? .pink, isDashed: $0.dashed ?? false) }
-        let state = AppState.shared
-        state.drawings = (request.keep == true ? state.drawings : []) + [Drawing(elements: new)]
+        let (now, targets) = try await place(request.shapes, from: request.image, keep: request.keep == true)
 
         // Show Claude what it marked, so it can fix a miss.
         let area = targets.dropFirst().reduce(targets[0].mark.frame) { $0.union($1.mark.frame) }.insetBy(dx: -70, dy: -70)
         let closeUp = Look(now, closeUpOf: area, longestSide: 800)
-        let drawings = state.drawings, strokes = state.strokes
+        let drawings = AppState.shared.drawings, strokes = AppState.shared.strokes
         let image = try closeUp.picture { _ in
             for drawing in drawings { drawing.draw(in: now.bounds) }
             for stroke in strokes { stroke.draw() }
@@ -82,6 +76,120 @@ enum BridgeServer {
         var lines = targets.enumerated().map { "Shape \($0 + 1): \($1.explanation)." }
         lines.append("Check the result in this close-up. If a shape is off, draw again. Don't take positions from this image.")
         return try PictureReply(image, text: lines.joined(separator: "\n"))
+    }
+
+    /// Puts shapes on the canvas, measured in an earlier image.
+    @MainActor
+    private static func place(
+        _ shapes: [DrawRequest.Shape], from image: Int, keep: Bool
+    ) async throws -> (now: Screenshot, targets: [Aim.Target]) {
+        let item = try sharedItem()
+        if case .unknown = item.id { throw Refusal(message: "Drawing doesn't work on what is being shared. Ask the user to share a window or screen.") }
+        guard !shapes.isEmpty else { throw Refusal(message: "Give at least one shape to draw.") }
+        let now = try await Screenshot.take(of: item)
+        let earlier = try earlierLook(image, now: now)
+
+        let targets = try Aim.resolve(shapes, from: earlier, now: now)
+        try checkStillShared(item)
+        let new = zip(shapes, targets).map { Element(mark: $1.mark, note: $0.note, color: $0.color ?? .pink, isDashed: $0.dashed ?? false) }
+        let state = AppState.shared
+        state.drawings = (keep ? state.drawings : []) + [Drawing(elements: new)]
+        return (now, targets)
+    }
+
+    // MARK: Guidance
+
+    private static let noGuide = """
+        No step guide is open. If you had opened one, the user has closed it: stop guiding, \
+        and don't start again unless they ask.
+        """
+    /// Claude shouldn't keep waiting for someone who left.
+    private static let longestStep: TimeInterval = 20 * 60
+
+    @MainActor
+    private static func begin(_ request: BeginRequest) throws -> String {
+        _ = try sharedItem()
+        guard !request.plan.isEmpty else { throw Refusal(message: "Give a `plan` with at least one step.") }
+        Guide.shared.begin(request.title, plan: request.plan)
+        return "The step guide is open and shows the first step in brief. Now call wait_for_user with that step in full."
+    }
+
+    @MainActor
+    private static func show(_ request: StepRequest) async throws -> BridgeResponse {
+        let guide = Guide.shared
+        guard let session = guide.session, !session.isFinished else { return .text(noGuide) }
+        // The user was faster. Claude should see that first, since the new step may not fit anymore.
+        if guide.answer != nil { return .waiting(guide.startWaiting()) }
+
+        guard let instruction = request.instruction, !instruction.isEmpty else {
+            guard session.isWaiting else {
+                throw Refusal(message: "The user is waiting for you. Give the `instruction` to show, or call end_guidance.")
+            }
+            guard Date().timeIntervalSince(guide.stepShown) < longestStep else {
+                return .text("""
+                    The user has been on this step for a long time, so stop waiting and end your turn. The step guide stays open. \
+                    When they write to you again, call wait_for_user without arguments to go on.
+                    """)
+            }
+            return .waiting(guide.startWaiting())
+        }
+
+        if let shapes = request.shapes, !shapes.isEmpty {
+            guard let image = request.image else {
+                throw Refusal(message: "Give `image` too: the number of the image that `shapes` are measured in.")
+            }
+            _ = try await place(shapes, from: image, keep: false)
+        }
+        // The user may have closed the guide or clicked something in the meantime.
+        guard guide.session != nil, guide.answer == nil else {
+            AppState.shared.drawings = []
+            return guide.session == nil ? .text(noGuide) : .waiting(guide.startWaiting())
+        }
+        guide.show(instruction, isCorrection: request.correction == true, remaining: request.remaining)
+        return .waiting(guide.startWaiting())
+    }
+
+    @MainActor
+    private static func checkAnswer(_ wait: Int) async -> BridgeResponse {
+        let guide = Guide.shared
+        guard let session = guide.session, !session.isFinished else { return .text(noGuide) }
+        guard wait == guide.wait else { return .text("A later call to wait_for_user took over from this one.") }
+        guard let answer = guide.takeAnswer() else { return .waiting(wait) }
+
+        let step = session.steps.last ?? ""
+        let text: String
+        switch answer {
+        case .done:
+            let next = session.upcoming.first.map {
+                "If it did, send the next step (\"\($0)\"), or skip what they already did. If the whole task is done, call end_guidance."
+            } ?? "This was the last planned step, so if the whole task is done, call end_guidance."
+            text = """
+                The user says they did this step: "\(step)". Check in the image whether it worked. \(next) \
+                If it didn't work, send what to do instead, with `correction`. They can't go on until you answer, so be quick.
+                """
+        case .stuck:
+            text = """
+                The user is stuck on this step: "\(step)". Look at what is on their screen, \
+                then explain the step in more detail or another way.
+                """
+        }
+
+        do {
+            let picture = try await look(LookRequest())
+            guard guide.session != nil else { return .text(noGuide) }
+            return .picture(PictureReply(text: text + "\n" + picture.text, image: picture.image, mimeType: picture.mimeType))
+        } catch {
+            guard guide.session != nil else { return .text(noGuide) }
+            let reason = (error as? Refusal)?.message ?? error.localizedDescription
+            return .text(text + "\nTaking the screenshot failed, so call look_at_screen first. (\(reason))")
+        }
+    }
+
+    @MainActor
+    private static func end(_ request: EndRequest) -> String {
+        guard let session = Guide.shared.session, !session.isFinished else { return noGuide }
+        Guide.shared.finish(request.message ?? "All done!")
+        return "The step guide shows your message and closes by itself. The user is still sharing."
     }
 
     // MARK: Checks

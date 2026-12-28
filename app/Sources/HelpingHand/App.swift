@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SharePicker.shared.start()
         BarController.shared.start()
         BorderController.shared.start()
+        GuideController.shared.start()
         BridgeServer.start()
     }
 }

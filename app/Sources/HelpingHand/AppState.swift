@@ -71,7 +71,10 @@ final class AppState: ObservableObject {
     /// What is being shared right now, if anything.
     @Published private(set) var current: SharedItem? {
         didSet {
-            if current == nil && oldValue != nil { SharePicker.shared.deactivate() }
+            if current == nil && oldValue != nil {
+                SharePicker.shared.deactivate()
+                Guide.shared.close()
+            }
             if current?.id != oldValue?.id {
                 clearCanvas()
                 tool = nil

@@ -43,6 +43,82 @@ enum Tools {
         annotations: [.readOnly(false), .destructive(false), .openWorld(false)]
     )
 
+    static let begin = Tool(
+        name: "begin_guidance",
+        description: """
+            Opens a small floating step guide, to lead the user through a task one step at a time. \
+            Use it when they want help with something that takes several steps on changing screens. \
+            If everything is visible right now, just draw instead. \
+            Look at the screen first. After this, call wait_for_user for each step.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "title": ["type": "string", "description": "The goal in a few words, such as \"Make a sunset sky\"."],
+                "plan": steps("""
+                    All the steps you expect, in brief, such as "Open the Lighting window". \
+                    The user sees the next one while you check the last. You can change them later.
+                    """),
+            ],
+            "required": ["title", "plan"],
+            "additionalProperties": false,
+        ],
+        title: "Begin guidance",
+        annotations: [.readOnly(false), .destructive(false), .openWorld(false)]
+    )
+
+    static let wait = Tool(
+        name: "wait_for_user",
+        description: """
+            Shows the user one step in the step guide, and waits until they did it or ask for help. \
+            It returns a new image of the screen: check that the step worked, then send the next one or a correction. \
+            A step is one action, or a few small related ones, and has to fit what is on the screen now. \
+            The user reads the step guide, not the chat, so put everything they need in there. \
+            If it returns while they are still working, call it without arguments to keep waiting. \
+            When the goal is reached, call end_guidance.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "instruction": ["type": "string", "description": """
+                    What to do, in one or two short sentences with exact names and values. \
+                    Put what to click or type in **bold**.
+                    """],
+                "correction": ["type": "boolean", "description": "True if the last step didn't work and this is what to do instead."],
+                "remaining": steps("The steps after this one, in brief. Only needed if the plan changed."),
+                "image": ["type": "integer", "description": "With `shapes`: the number of the image they are measured in."],
+                "shapes": [
+                    "type": "array", "items": shape,
+                    "description": "What to draw for this step, as in draw_on_screen. Show where to act whenever it is visible.",
+                ],
+            ],
+            "additionalProperties": false,
+        ],
+        title: "Wait for user",
+        annotations: [.readOnly(false), .destructive(false), .openWorld(false)]
+    )
+
+    static let end = Tool(
+        name: "end_guidance",
+        description: """
+            Finishes the step guide and clears your drawings. \
+            Call it as soon as you see that the goal is reached, or if the user wants to do something else.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "message": ["type": "string", "description": "A short closing line for the user, such as \"Your sunset is ready!\"."],
+            ],
+            "additionalProperties": false,
+        ],
+        title: "End guidance",
+        annotations: [.readOnly(false), .destructive(false), .openWorld(false)]
+    )
+
+    private static func steps(_ what: String) -> Value {
+        ["type": "array", "items": ["type": "string"], "description": .string(what)]
+    }
+
     private static let shape: Value = [
         "type": "object",
         "properties": [

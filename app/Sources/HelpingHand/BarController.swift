@@ -24,7 +24,7 @@ final class BarController {
 
     private func showBar() {
         if bar == nil {
-            let panel = FloatingPanel(content: FloatingBar())
+            let panel = FloatingPanel(content: FloatingBar(), hover: .shared, idleAlpha: 0.65)
             if let screen = NSScreen.main?.visibleFrame {
                 panel.setFrameOrigin(NSPoint(x: screen.midX - panel.frame.width / 2, y: screen.maxY - panel.frame.height - 12))
             }
@@ -36,20 +36,24 @@ final class BarController {
 }
 
 /// A panel that can be dragged from anywhere, including its buttons, and that
-/// turns slightly transparent while the pointer is elsewhere.
+/// can turn slightly transparent while the pointer is elsewhere.
 final class FloatingPanel: NSPanel {
-    private static let idleAlpha: CGFloat = 0.65
     private static let dragThreshold: CGFloat = 4
 
     /// Replaceable so tests can drive a drag.
     var pointer: () -> NSPoint = { NSEvent.mouseLocation }
 
+    private let hover: BarHover
+    private let idleAlpha: CGFloat
     private var dragStart: (pointer: NSPoint, origin: NSPoint)?
     private var isDragging = false
     private var targetAlpha: CGFloat = 1
     private var systemAppearance: AnyCancellable?
 
-    init(content: some View) {
+    init(content: some View, hover: BarHover, idleAlpha: CGFloat) {
+        self.hover = hover
+        self.idleAlpha = idleAlpha
+        let content = content.environmentObject(hover)
         let view = FirstClickHostingView(rootView: AnyView(content))
         super.init(contentRect: NSRect(origin: .zero, size: view.fittingSize),
                    styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -90,9 +94,9 @@ final class FloatingPanel: NSPanel {
         let point = pointer()
         let inside = frame.contains(point)
         // SwiftUI coordinates start at the top left.
-        BarHover.shared.update(inside ? CGPoint(x: point.x - frame.minX, y: frame.maxY - point.y) : nil)
+        hover.update(inside ? CGPoint(x: point.x - frame.minX, y: frame.maxY - point.y) : nil)
 
-        let alpha = inside ? 1 : Self.idleAlpha
+        let alpha = inside ? 1 : idleAlpha
         guard alpha != targetAlpha else { return }
         targetAlpha = alpha
         NSAnimationContext.runAnimationGroup { context in
@@ -106,7 +110,7 @@ final class FloatingPanel: NSPanel {
         case .leftMouseDown:
             // Dragging the slider shouldn't drag the bar.
             let point = CGPoint(x: event.locationInWindow.x, y: frame.height - event.locationInWindow.y)
-            dragStart = BarHover.shared.slider.contains(point) ? nil : (pointer(), frame.origin)
+            dragStart = hover.slider.contains(point) ? nil : (pointer(), frame.origin)
             super.sendEvent(event)
         case .leftMouseDragged:
             guard let start = dragStart else { return super.sendEvent(event) }
@@ -114,7 +118,7 @@ final class FloatingPanel: NSPanel {
             let dx = now.x - start.pointer.x, dy = now.y - start.pointer.y
             if !isDragging, hypot(dx, dy) >= Self.dragThreshold {
                 isDragging = true
-                BarHover.shared.update(nil)
+                hover.update(nil)
                 // Release any pressed button without triggering it.
                 sendMouseUpOutside(like: event)
             }

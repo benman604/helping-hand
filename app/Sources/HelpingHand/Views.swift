@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// Which bar button is under the pointer. Fed by `FloatingPanel`.
+/// Which button of a floating panel is under the pointer. Fed by `FloatingPanel`.
 @MainActor
 final class BarHover: ObservableObject {
     static let shared = BarHover()
+    static let guide = BarHover()
 
     @Published private(set) var button: String?
     var frames: [String: CGRect] = [:]
@@ -100,20 +101,21 @@ private struct OpacitySlider: View {
 }
 
 /// An icon that grows a little while the pointer is right on it. Its name is a tooltip.
-private struct BarButton: View {
+struct BarButton: View {
     let title: String
     let icon: String
+    var size: CGFloat = 15
     var tint: Color = .primary
     var isSelected = false
     let action: () -> Void
 
-    @ObservedObject private var hover = BarHover.shared
+    @EnvironmentObject private var hover: BarHover
 
     var body: some View {
         let hovered = hover.button == title
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: 15))
+                .font(.system(size: size))
                 .scaleEffect(hovered ? 1.2 : 1)
                 .animation(.easeOut(duration: 0.12), value: hovered)
                 .foregroundStyle(isSelected ? .blue : tint)
@@ -124,12 +126,20 @@ private struct BarButton: View {
         .help(title)
         .accessibilityLabel(title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { hover.frames[title] = $0 }
+        .hoverTarget(title, in: hover)
+    }
+}
+
+extension View {
+    /// Tells the panel where a button is, for as long as it is showing.
+    func hoverTarget(_ name: String, in hover: BarHover) -> some View {
+        onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { hover.frames[name] = $0 }
+            .onDisappear { hover.frames[name] = nil }
     }
 }
 
 /// Liquid Glass on macOS 26 and later, a blurred material before that.
-private struct GlassBackground: ViewModifier {
+struct GlassBackground: ViewModifier {
     private let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
 
     @Environment(\.colorScheme) private var colorScheme

@@ -67,7 +67,7 @@ begin_guidance(
 )
 ```
 
-The plan is only an outline, used for the step count. Claude writes each step in full when the user gets to it, based on the current screen.
+The plan is only an outline, used for the step count and to show the next step in brief while Claude checks the last one. Claude writes each step in full when the user gets to it, based on the current screen.
 
 **When to use guidance?** Only when a task requires multiple clicks on changing screens. If everything you need to click/type is visible now simply draw immediately and don't use guidance.
 
@@ -79,27 +79,25 @@ Shows one step, then blocks until the user clicks a button in the step guide.
 
 ```
 wait_for_user(
-  step: { instruction: "Click Add deploy key", drawing: Drawing },
-  remaining: ["Paste your key", "Click Add key"]
+  instruction: "Click **Add deploy key**",
+  image, shapes: what to draw for this step, same as draw_on_screen,
+  correction: true if the last step didn't work,
+  remaining: ["Paste your key", "Click Add key"], only if the plan changed
 )
--> {
-  action: done | stuck | back | exit | timeout,
-  screen: same parse as look_at_screen
-}
+-> done | stuck, with a new screenshot
+ | closed | still working
 ```
 
-Every call sends the next step and a fresh `remaining`, so the plan can change each time. The app replaces the previous step's `Drawing` with the new one.
-
-Claude compares `screen` to what the step should have done, then decides what to send next:
+Claude checks the screenshot against what the step should have done, then decides what to send next:
 
 ```
 done, step worked      -> next step
-done, step didn't work -> corrected step, e.g. "You're in account settings, go back to the repo"
+done, step didn't work -> correction, e.g. "You're in account settings, go back to the repo"
 done, user is ahead    -> skip the steps already finished
+done, goal is reached  -> end_guidance
 stuck                  -> same goal, explained more or done another way
-back                   -> previous step, adjusted to the current screen
-exit                   -> stop, guidance is over
-timeout                -> same step again, user is still working
+closed                 -> stop, guidance is over
+still working          -> call again without arguments to keep waiting
 ```
 
 Example:
@@ -114,11 +112,11 @@ wait_for_user("Click Deploy keys")            -> done
 end_guidance
 ```
 
-> Feasibility: agents limit how long a tool call can run, hence `timeout`. How long can we block in Claude Code?
+Claude Code moves tool calls to the background after 2 minutes, so `wait_for_user` returns `still working` after 100 seconds. After 20 minutes on one step, Claude stops waiting until the user writes in the chat.
 
 #### `end_guidance`
 
-Closes the step guide and clears its `Drawing` once the task is finished. Sharing stays on.
+Clears the `Drawing`s and shows a closing message once the task is finished, then the step guide closes by itself. Sharing stays on.
 
 ### Overlay
 
@@ -139,13 +137,13 @@ Active when Claude calls `begin_guidance`. Think GPS, not slideshow: shows one s
 ```
 Set up a GitHub deploy key        3 / ~6
 Click "Add deploy key"
-[Back] [I'm stuck] [Done]
+[<] [?] [Next]
 ```
 
 ```
-[Back] returns to the previous step
-[I'm stuck] asks Claude to explain more or try another way
-[Done] asks Claude to check the step and move on
+[<] shows earlier steps again, without asking Claude
+[?] asks Claude to explain more or try another way
+[Next] asks Claude to check the step and move on
 [x] ends guidance, keeps sharing
 ```
 
@@ -153,8 +151,8 @@ Each step is an instruction plus a `Drawing` pointing at where to act. The total
 
 The loop:
 1. Claude calls `wait_for_user` with a step, which shows it and blocks until the user clicks a button
-2. The app returns the button clicked and a fresh parse of the screen
-3. If the step worked, Claude sends the next one. If not, it sends a corrected step
+2. On Next, the guide shows the next step in brief, and the user waits while Claude checks a new screenshot
+3. If the step worked, Claude sends the next one in full. If not, it sends a corrected step
 
 > Feasibility: each click waits on Claude to look and respond. Is it fast enough to beat reading a list of instructions?
 
