@@ -5,6 +5,7 @@ import SwiftUI
 final class BarHover: ObservableObject {
     static let shared = BarHover()
     static let guide = BarHover()
+    static let access = BarHover()
 
     @Published private(set) var button: String?
     var frames: [String: CGRect] = [:]

@@ -78,10 +78,11 @@ final class BorderController {
     }
 
     /// Where the bar and the step guide are on top of the shared window, in points from its top left.
+    /// Includes the bar while it is hidden, since it comes back when the user clicks the window.
     var coveredAreas: [CGRect] {
         guard panel.isVisible else { return [] }
         return NSApp.windows
-            .filter { $0 is FloatingPanel && $0.isVisible }
+            .filter { $0 is FloatingPanel && ($0.isVisible || $0 === BarController.shared.bar) }
             .map { canvas.convert(panel.convertFromScreen($0.frame), from: nil) }
             .filter(canvas.bounds.intersects)
     }
@@ -104,9 +105,15 @@ final class BorderController {
 
     private func update() {
         switch target {
-        case .window(let id): updateWindow(id)
-        case .display(let id): updateDisplay(id)
-        case .unknown, nil: return
+        case .window(let id):
+            updateWindow(id)
+            updateFocus(id)
+        case .display(let id):
+            updateDisplay(id)
+            AppState.shared.setInFocus(true)
+        case .unknown:
+            return AppState.shared.setInFocus(true)
+        case nil: return
         }
         canvas.isHidden = areDrawingsHidden || Date().timeIntervalSince(lastMove) < Self.settleTime
         // Check quickly while the window moves, slowly otherwise.
@@ -167,6 +174,32 @@ final class BorderController {
         canvas.cornerRadius = 0
         panel.level = .statusBar
         if !panel.isVisible { panel.orderFrontRegardless() }
+    }
+
+    private func updateFocus(_ id: CGWindowID) {
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        // Our own alerts don't mean the user went elsewhere.
+        guard front != getpid() else { return }
+        let info = windowInfo(id)
+        let above = CGWindowListCopyWindowInfo(.optionOnScreenAboveWindow, id) as? [[CFString: Any]] ?? []
+        AppState.shared.setInFocus(info.map { Self.isInFocus($0, above: above, frontApp: front) } ?? false)
+    }
+
+    /// Whether the shared window is the front one of the active app. Dialogs and panels
+    /// inside its bounds count as part of it.
+    static func isInFocus(_ window: [CFString: Any], above: [[CFString: Any]], frontApp: pid_t?) -> Bool {
+        func bounds(_ info: [CFString: Any]) -> CGRect {
+            (info[kCGWindowBounds] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0) } ?? .null
+        }
+        guard let frontApp, window[kCGWindowOwnerPID] as? pid_t == frontApp,
+              window[kCGWindowIsOnscreen] as? Bool == true else { return false }
+        let area = bounds(window)
+        return !above.contains {
+            $0[kCGWindowOwnerPID] as? pid_t == frontApp
+                && $0[kCGWindowLayer] as? Int == window[kCGWindowLayer] as? Int
+                && $0[kCGWindowAlpha] as? Double != 0
+                && !area.contains(bounds($0))
+        }
     }
 
     /// On-screen windows in front of `id`, front to back.

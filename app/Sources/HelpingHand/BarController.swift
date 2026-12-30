@@ -7,31 +7,33 @@ import SwiftUI
 final class BarController {
     static let shared = BarController()
 
-    private var bar: FloatingPanel?
+    /// Also there while hidden, so labels can keep clear of where it comes back.
+    private(set) lazy var bar: FloatingPanel = {
+        let panel = FloatingPanel(content: FloatingBar(), hover: .shared, idleAlpha: 0.65)
+        if let screen = NSScreen.main?.visibleFrame {
+            panel.setFrameOrigin(NSPoint(x: screen.midX - panel.frame.width / 2, y: screen.maxY - panel.frame.height - 12))
+        }
+        return panel
+    }()
     private var subscription: AnyCancellable?
 
-    /// The floating menu bar is visible exactly while something is shared.
+    /// The floating menu bar is visible while something is shared and the user is in it.
     func start() {
         subscription = AppState.shared.$current
-            .map { $0 != nil }
+            .combineLatest(AppState.shared.$isInFocus)
+            .map { $0 != nil && $1 }
             .removeDuplicates()
             // @Published fires before the value is set; wait so the bar sees the new value.
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] sharing in
-                if sharing { self?.showBar() } else { self?.bar?.orderOut(nil) }
+            .sink { [weak self] isVisible in
+                guard let self else { return }
+                if isVisible {
+                    bar.orderFrontRegardless()
+                    bar.updateHover()
+                } else {
+                    bar.orderOut(nil)
+                }
             }
-    }
-
-    private func showBar() {
-        if bar == nil {
-            let panel = FloatingPanel(content: FloatingBar(), hover: .shared, idleAlpha: 0.65)
-            if let screen = NSScreen.main?.visibleFrame {
-                panel.setFrameOrigin(NSPoint(x: screen.midX - panel.frame.width / 2, y: screen.maxY - panel.frame.height - 12))
-            }
-            bar = panel
-        }
-        bar?.orderFrontRegardless()
-        bar?.updateHover()
     }
 }
 

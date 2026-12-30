@@ -15,7 +15,7 @@ Helping Hand is a proxy for Claude Code (or any other agent) to take screenshots
 
 ### Sharing app
 
-A MacOS application. No Screen Recording or Accessibility permission needed, since the MacOS share picker only grants access to what the user picks. It runs in the background and lives in the menu bar. Before asking Claude Code, click the menu bar icon to select which window to share, similar to Zoom Share your Screen. Going through this flow again switches to the new selection. Only when active and sharing, Claude Code may use the Helping Hand MCP to start recursively taking screenshots and drawing on the whiteboard. Closing the shared window will stop sharing. 
+A MacOS application. No Screen Recording or Accessibility permission needed, since the MacOS share picker only grants access to what the user picks. It runs in the background and lives in the menu bar. Ask Claude Code for help, and it asks you to let it in and pick which window to share, similar to Zoom Share your Screen. Or click the menu bar icon to share first. Going through this flow again switches to the new selection. Only when active, sharing and let in, Claude Code may use the Helping Hand MCP to start recursively taking screenshots and drawing on the whiteboard. Closing the shared window will stop sharing. 
 
 ```
 [Menu tray icon] >>
@@ -31,6 +31,28 @@ Window 2
 ```
 
 The shared window is highlighted, like Zoom. When active, the Overlay is visible.
+
+#### Request to use
+Every agent session has to ask before it can see or draw anything. Its first `look_at_screen` shows a prompt:
+
+```
+Nothing is shared:                             Something is shared:
+Claude Code wants to use Helping Hand.         Claude Code wants to use Helping Hand.
+Code · my-project                              Code · my-project
+[Allow] [Deny]                                 [Share Window 1] [Share something else]
+                                               [Deny]
+```
+
+```
+[Allow] opens the share picker
+[Share Window 1] lets it into what is already shared
+[Share something else] opens the share picker. Only this session sees the new pick, the others have to ask again
+[Deny] refuses this one request, so it can ask again later
+```
+
+The small line says which app and folder the session runs in, to tell sessions apart. The name is what the agent calls itself, so any program could say it is Claude Code.
+
+Permission lasts until sharing stops or the session ends. Switching windows from the menu bar keeps it.
 
 ### Local MCP/Claude skill
 
@@ -123,7 +145,7 @@ Clears Claude's `Element`s and shows a closing message once the task is finished
 ### Overlay
 
 #### Floating menu bar 
-Always active when sharing. Similar to the Zoom floating controls while sharing screen.
+Active when sharing and the shared window is in focus. Clicking another window hides it and puts the pen or eraser away. Always there when sharing a whole screen. Similar to the Zoom floating controls while sharing screen.
 
 ```
 [Pencil] shows a few colors to pick from
@@ -170,6 +192,8 @@ Swift, shipped as one app bundle.
 ```
 Claude Code <-stdio-> MCP server <-Unix socket-> Helping Hand app
 ```
+
+Each session has its own MCP server, which keeps one connection to the app open. Permission is tied to that connection.
 
 - **Sharing app**: SwiftUI (`MenuBarExtra`). Holds what's currently shared, picked through `SCContentSharingPicker`
 - **Overlay**: AppKit, transparent `NSPanel` over the shared window. SwiftUI for the floating menu bar and step guide

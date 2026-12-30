@@ -74,6 +74,7 @@ final class AppState: ObservableObject {
             if current == nil && oldValue != nil {
                 SharePicker.shared.deactivate()
                 Guide.shared.close()
+                Access.shared.sharingStopped()
             }
             if current?.id != oldValue?.id {
                 clearCanvas()
@@ -91,6 +92,8 @@ final class AppState: ObservableObject {
     /// Of everything drawn, as the user sees it. Claude always sees strokes in full.
     @Published var opacity = 1.0
     @Published var isOpacityOpen = false
+    /// Whether the user is in the shared window. Always true for a display.
+    @Published private(set) var isInFocus = false
     @Published private(set) var screenshotSaved = false
 
     private var timer: Timer?
@@ -114,6 +117,7 @@ final class AppState: ObservableObject {
     func stop() { current = nil }
 
     func pickerClosedWithoutSharing() {
+        Access.shared.pickerClosed()
         if current == nil { SharePicker.shared.deactivate() }
     }
 
@@ -123,6 +127,16 @@ final class AppState: ObservableObject {
     func toggle(_ tool: Tool) {
         self.tool = self.tool == tool ? nil : tool
         isOpacityOpen = false // It takes the place of the colors.
+    }
+
+    func setInFocus(_ isInFocus: Bool) {
+        guard isInFocus != self.isInFocus else { return }
+        self.isInFocus = isInFocus
+        // The bar hides, and a tool in use would block the click that brings the window and the bar back.
+        if !isInFocus {
+            tool = nil
+            isOpacityOpen = false
+        }
     }
 
     /// Shows what Claude drew, with the notes where they hide the least of the window.

@@ -1,9 +1,27 @@
 import Foundation
 
+/// A request, and who it is for.
+public struct BridgeCall: Codable, Sendable {
+    /// Which tool call it belongs to. Asking again for the same one keeps the number.
+    public let id: Int
+    /// What the agent calls itself. Any program can claim to be another one.
+    public let agent: String?
+    public let request: BridgeRequest
+
+    public init(id: Int, agent: String?, request: BridgeRequest) {
+        self.id = id
+        self.agent = agent
+        self.request = request
+    }
+}
+
 /// What the MCP server can ask the app. There is deliberately no request that
 /// starts sharing: only the user can do that, in the system share picker.
 public enum BridgeRequest: Codable, Sendable {
+    /// Asks the user to let the session in if they haven't yet. Then it is answered with `asking`.
     case lookAtScreen(LookRequest)
+    /// The agent no longer wants what it asked the user for.
+    case withdraw
     case drawOnScreen(DrawRequest)
     case beginGuidance(BeginRequest)
     /// Shows a step. Answered right away with `waiting`.
@@ -18,6 +36,8 @@ public enum BridgeResponse: Codable, Sendable {
     case text(String)
     /// The user hasn't answered yet. Ask again with this number.
     case waiting(Int)
+    /// The user hasn't decided yet whether to let this session in. Send the same call again.
+    case asking
     /// A message Claude can act on.
     case failure(String)
 }

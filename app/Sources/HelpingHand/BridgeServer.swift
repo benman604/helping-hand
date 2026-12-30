@@ -10,9 +10,13 @@ enum BridgeServer {
 
     static func start() {
         do {
-            try BridgeSocket.listen { request in
+            try BridgeSocket.listen(onClose: { session in
+                Task { @MainActor in Access.shared.sessionClosed(session) }
+            }) { call, session in
                 do {
-                    switch request {
+                    if let answer = try await checkAccess(call, session) { return answer }
+                    switch call.request {
+                    case .withdraw: return .text("")
                     case .lookAtScreen(let request): return .picture(try await look(request))
                     case .drawOnScreen(let request): return .picture(try await draw(request))
                     case .beginGuidance(let request): return .text(try await begin(request))
@@ -30,6 +34,37 @@ enum BridgeServer {
             }
         } catch {
             NSLog("Could not start the MCP bridge: \(error)")
+        }
+    }
+
+    // MARK: Access
+
+    /// What to answer a session that the user hasn't let in, or nil if they have. Only looking asks them:
+    /// it comes first anyway, and stopping in the middle of a step shouldn't bring up a prompt.
+    @MainActor
+    private static func checkAccess(_ call: BridgeCall, _ session: BridgeSession) throws -> BridgeResponse? {
+        let access = Access.shared
+        if case .withdraw = call.request { access.withdraw(session) }
+        if access.isAllowed(session) { return nil }
+        switch call.request {
+        case .withdraw:
+            return nil
+        case .lookAtScreen:
+            switch access.ask(call, session) {
+            case .allowed: return nil
+            case .undecided: return .asking
+            case .denied: throw Refusal(message: """
+                The user said no, so you can't see or draw on their screen. Go on without it, \
+                and don't ask again unless they want you to.
+                """)
+            }
+        case .drawOnScreen, .beginGuidance:
+            throw Refusal(message: """
+                The user hasn't let you in, or has stopped sharing. Call look_at_screen first, which asks them. \
+                If they just stopped sharing, only do that if they want you to go on.
+                """)
+        case .showStep, .checkAnswer, .endGuidance:
+            return .text(noGuide)
         }
     }
 
@@ -256,8 +291,8 @@ enum BridgeServer {
     private static func sharedItem() throws -> SharedItem {
         guard let item = AppState.shared.current else {
             throw Refusal(message: """
-                Nothing is being shared. Ask the user to click the hand icon in the menu bar, choose Share, \
-                and pick a window or screen. Only they can do this.
+                The user stopped sharing. If they want you to go on, call look_at_screen, which asks them \
+                what to share.
                 """)
         }
         return item

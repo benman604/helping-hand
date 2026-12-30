@@ -26,7 +26,7 @@ final class SharePicker: NSObject, SCContentSharingPickerObserver {
     func deactivate() { picker.isActive = false }
 
     nonisolated func contentSharingPicker(_ picker: SCContentSharingPicker, didUpdateWith filter: SCContentFilter, for stream: SCStream?) {
-        Task { @MainActor in AppState.shared.share(SharedItem(filter: filter)) }
+        Task { @MainActor in Access.shared.picked(SharedItem(filter: filter)) }
     }
 
     nonisolated func contentSharingPicker(_ picker: SCContentSharingPicker, didCancelFor stream: SCStream?) {

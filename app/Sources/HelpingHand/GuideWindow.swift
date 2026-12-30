@@ -155,7 +155,7 @@ struct GuideView: View {
     /// What Claude is doing, if the user is waiting for it.
     private func status(_ session: Guide.Session) -> String? {
         if session.isWaiting || session.isFinished { return nil }
-        if guide.isSlow { return "Still waiting. Claude may need you in the chat." }
+        if guide.isSlow { return "Still waiting. Check the chat to see if your agent needs you." }
         switch session.phase {
         case .starting: return "Getting ready…"
         case .answering: return "Reading your message…"

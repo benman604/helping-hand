@@ -7,7 +7,10 @@ struct HelpingHandApp: App {
 
     var body: some Scene {
         MenuBarExtra("Helping Hand", systemImage: state.current == nil ? "hand.point.up.left" : "hand.point.up.left.fill") {
-            Button(state.current == nil ? "Share" : "Share something else") { SharePicker.shared.present() }
+            Button(state.current == nil ? "Share" : "Share something else") {
+                Access.shared.pickerClosed() // This pick isn't for whoever is asking.
+                SharePicker.shared.present()
+            }
             if let current = state.current {
                 Button("Stop sharing \(current.title)") { state.stop() }
             }
@@ -24,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         BarController.shared.start()
         BorderController.shared.start()
         GuideController.shared.start()
+        AccessController.shared.start()
         BridgeServer.start()
     }
 }

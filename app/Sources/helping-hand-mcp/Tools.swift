@@ -6,6 +6,7 @@ enum Tools {
         name: "look_at_screen",
         description: """
             Takes a fresh screenshot of the window or screen the user is sharing. \
+            The first time, it asks the user to let you in and pick what to share, and waits for their answer. \
             Call it again after the user does something, since earlier images go out of date. \
             If something is small or crowded, pass `image` and `area` to get that area enlarged.
             """,
