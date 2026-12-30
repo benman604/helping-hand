@@ -172,6 +172,8 @@ struct GlassBackground: ViewModifier {
             content
                 .background(Color(white: 0.2).opacity(colorScheme == .dark ? 0.8 : 0), in: shape)
                 .glassEffect(.regular, in: shape)
+                // With the keyboard, glass glows past its shape, which shows as square corners.
+                .clipShape(shape)
         } else {
             content.background(.regularMaterial, in: shape)
         }

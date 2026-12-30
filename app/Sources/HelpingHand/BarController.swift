@@ -84,6 +84,15 @@ final class FloatingPanel: NSPanel {
     /// Only clicking the text field takes the keyboard from the app the user is working in.
     override var canBecomeKey: Bool { takesText && (isTextClicked || isKeyWindow) }
 
+    /// Gives the keyboard back to that app.
+    func releaseKeyboard() {
+        guard isKeyWindow else { return }
+        makeFirstResponder(nil)
+        // macOS only moves the keyboard on when the window goes away. It is back before anyone sees that.
+        orderOut(nil)
+        orderFrontRegardless()
+    }
+
     /// These normally come from the Edit menu, which a menu bar app doesn't show.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if super.performKeyEquivalent(with: event) { return true }
@@ -151,12 +160,15 @@ final class FloatingPanel: NSPanel {
             }
             if isDragging { setFrameOrigin(NSPoint(x: start.origin.x + dx, y: start.origin.y + dy)) }
         case .leftMouseUp:
+            let isOutsideText = dragStart != nil
             dragStart = nil
             if isDragging {
                 isDragging = false
                 updateHover()
             } else {
                 super.sendEvent(event)
+                // Clicking anything but the text field means the user is done typing.
+                if isOutsideText { releaseKeyboard() }
             }
         default:
             super.sendEvent(event)

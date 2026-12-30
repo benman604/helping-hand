@@ -140,7 +140,11 @@ struct GuideView: View {
                 }
             }
             .padding(.leading, -9)
-            MessageField(text: $guide.draft) { guide.send() }
+            MessageField(text: $guide.draft) {
+                guide.send()
+                // The next step may have the user press keys in their app. Not in the middle of the key press.
+                DispatchQueue.main.async { (NSApp.keyWindow as? FloatingPanel)?.releaseKeyboard() }
+            }
             // Not next to each other, so nobody clicks Next and leaves their message behind.
             let isWriting = !guide.draft.isEmpty
             if isWriting || session.isWaiting {
