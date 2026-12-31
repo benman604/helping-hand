@@ -6,8 +6,16 @@ import ScreenCaptureKit
 struct Screenshot: @unchecked Sendable {
     enum Failure: LocalizedError {
         case couldNotEncode
+        /// macOS forgot what the user picked. It only keeps that in the memory of its capture service,
+        /// which it quits when nothing was captured for a while and memory runs low.
+        case shareExpired
 
-        var errorDescription: String? { "Could not encode the image" }
+        var errorDescription: String? {
+            switch self {
+            case .couldNotEncode: "Could not encode the image"
+            case .shareExpired: "macOS ended the sharing after a while without use. Share it again"
+            }
+        }
     }
 
     let source: SharedItem.Source
@@ -29,7 +37,9 @@ struct Screenshot: @unchecked Sendable {
             return screenshot
         } catch {
             if isDisplay { await BorderController.shared.hideDrawings(false) }
-            throw error
+            guard (error as? SCStreamError)?.code == .userDeclined else { throw error }
+            await AppState.shared.expire(item)
+            throw Failure.shareExpired
         }
     }
 

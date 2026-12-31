@@ -28,6 +28,10 @@ enum BridgeServer {
                     return .failure(refusal.message)
                 } catch let failure as Aim.Failure {
                     return .failure(failure.message)
+                } catch Screenshot.Failure.shareExpired {
+                    // The call is sent again, which then asks the user.
+                    if case .lookAtScreen = call.request { return .asking }
+                    return .failure(shareExpired)
                 } catch {
                     return .failure("Could not capture the screen: \(error.localizedDescription)")
                 }
@@ -67,6 +71,11 @@ enum BridgeServer {
             return .text(noGuide)
         }
     }
+
+    private static let shareExpired = """
+        macOS ended the sharing after a while without use, not the user. Call look_at_screen, which asks them to share again. \
+        If a step guide was open, it closed too: then call begin_guidance again with the steps that are left.
+        """
 
     // MARK: Looking
 
@@ -265,6 +274,11 @@ enum BridgeServer {
             let picture = try await look(LookRequest())
             guard guide.session != nil else { return .text(noGuide) }
             return .picture(PictureReply(text: text + "\n" + picture.text, image: picture.image, mimeType: picture.mimeType))
+        } catch Screenshot.Failure.shareExpired {
+            return .text("""
+                \(text)
+                There is no image, and the step guide is closed. \(shareExpired)
+                """)
         } catch {
             guard guide.session != nil else { return .text(noGuide) }
             let reason = (error as? Refusal)?.message ?? error.localizedDescription

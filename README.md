@@ -54,6 +54,8 @@ The small line says which app and folder the session runs in, to tell sessions a
 
 Permission lasts until sharing stops or the session ends. Switching windows from the menu bar keeps it.
 
+MacOS may forget the pick when nothing was captured for a while. Sharing then stops at the next capture, and `look_at_screen` shows the prompt again.
+
 ### Local MCP/Claude skill
 
 #### `look_at_screen`

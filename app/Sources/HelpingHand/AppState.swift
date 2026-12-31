@@ -116,6 +116,11 @@ final class AppState: ObservableObject {
 
     func stop() { current = nil }
 
+    /// Stops if this pick is still the shared one. Only a new pick can be captured again.
+    func expire(_ item: SharedItem) {
+        if current?.filter === item.filter { stop() }
+    }
+
     func pickerClosedWithoutSharing() {
         Access.shared.pickerClosed()
         if current == nil { SharePicker.shared.deactivate() }
