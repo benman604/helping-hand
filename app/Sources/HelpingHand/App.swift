@@ -6,7 +6,7 @@ struct HelpingHandApp: App {
     @ObservedObject private var state = AppState.shared
 
     var body: some Scene {
-        MenuBarExtra("Helping Hand", systemImage: state.current == nil ? "hand.point.up.left" : "hand.point.up.left.fill") {
+        MenuBarExtra {
             Button(state.current == nil ? "Share" : "Share something else") {
                 Access.shared.pickerClosed() // This pick isn't for whoever is asking.
                 SharePicker.shared.present()
@@ -16,6 +16,10 @@ struct HelpingHandApp: App {
             }
             Divider()
             Button("Quit Helping Hand") { NSApp.terminate(nil) }
+        } label: {
+            // In color while sharing. The build script puts them in the app.
+            Image(nsImage: NSImage(named: state.current == nil ? "MenuBarTemplate" : "MenuBarSharing") ?? NSImage())
+                .accessibilityLabel("Helping Hand")
         }
     }
 }

@@ -24,6 +24,27 @@ add LSMinimumSystemVersion -string "15.2"
 add LSUIElement -bool true
 add HHDumpDirectory -string "$(cd .. && pwd)/dump"
 
+# The app icon in every size, and the menu bar icons without most of the margin.
+# macOS recolors images whose name ends in "Template" to fit the menu bar.
+RES="$APP/Contents/Resources"
+ICONS="$(mktemp -d)"
+trap 'rm -rf "$ICONS"' EXIT
+mkdir -p "$RES" "$ICONS/AppIcon.iconset"
+for size in 16 32 128 256; do
+  sips -z $size $size ../helping_hand.png --out "$ICONS/AppIcon.iconset/icon_${size}x$size.png" >/dev/null
+  sips -z $((size * 2)) $((size * 2)) ../helping_hand.png --out "$ICONS/AppIcon.iconset/icon_${size}x$size@2x.png" >/dev/null
+done
+iconutil -c icns "$ICONS/AppIcon.iconset" -o "$RES/AppIcon.icns"
+add CFBundleIconFile -string "AppIcon"
+menu_icon() {
+  sips -c 400 400 "$1" --out "$ICONS/cropped.png" >/dev/null
+  # The resolution makes both 18 points large.
+  sips -z 18 18 -s dpiWidth 72 -s dpiHeight 72 "$ICONS/cropped.png" --out "$RES/$2.png" >/dev/null
+  sips -z 36 36 -s dpiWidth 144 -s dpiHeight 144 "$ICONS/cropped.png" --out "$RES/$2@2x.png" >/dev/null
+}
+menu_icon ../helping_handTemplate.png MenuBarTemplate
+menu_icon ../helping_hand.png MenuBarSharing
+
 CERT="Helping Hand Dev"
 if [ -z "${SIGN_ID:-}" ]; then
   if security find-identity -p codesigning | grep -q "\"$CERT\""; then
